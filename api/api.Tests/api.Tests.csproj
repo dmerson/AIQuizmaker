@@ -9,12 +9,7 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
 
-  <!-- Exclude red specs that depend on infrastructure not yet built.
-       JwtAuthorization.spec.cs and Support/QuizMakerFactory.cs are compilable
-       and intentionally NOT excluded. -->
-  <ItemGroup>
-    <Compile Remove="Features/Reviews/RecordReview.spec.cs" />
-  </ItemGroup>
+  <!-- T21: RecordReview.spec.cs is now active — all infrastructure is in place. -->
 
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />

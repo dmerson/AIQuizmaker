@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 using QuizMaker.Api.Data;
+using QuizMaker.Api.Models;
 
 #nullable disable
 
@@ -84,7 +85,7 @@ namespace QuizMaker.Api.Data.Migrations
                         .HasColumnName("created_at")
                         .HasDefaultValueSql("now()");
 
-                    b.Property<int>("Kind")
+                    b.Property<QuestionKind>("Kind")
                         .HasColumnType("question_kind")
                         .HasColumnName("kind");
 

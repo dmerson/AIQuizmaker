@@ -10,6 +10,7 @@
 //     [Fact] constructor calls WithFakeGoogle and must see a clean slate.
 //   - CreateAuthenticatedClient remains working as before.
 
+using System.Data;
 using System.IdentityModel.Tokens.Jwt;
 using System.Net;
 using System.Net.Http.Headers;
@@ -19,12 +20,26 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 using QuizMaker.Api.Auth;
 using QuizMaker.Api.Data;
 using QuizMaker.Api.Endpoints.Generation;
 using QuizMaker.Api.Models;
 
 namespace QuizMaker.Api.Tests;
+
+/// <summary>
+/// Projection of a user_questions row returned by record_review or
+/// loaded by LoadUserQuestion. Double for EaseFactor because the spec
+/// performs floating-point comparisons against literal doubles.
+/// </summary>
+public sealed record UserQuestionRow(
+    int       Repetitions,
+    int       Lapses,
+    double    EaseFactor,
+    int       IntervalDays,
+    DateTime? LastReviewedAt,
+    DateTime  NextReviewAt);
 
 public sealed class QuizMakerFactory : WebApplicationFactory<Program>
 {
@@ -341,6 +356,185 @@ public sealed class QuizMakerFactory : WebApplicationFactory<Program>
         var request = new HttpRequestMessage(HttpMethod.Post, path);
         request.Headers.Add("Cookie", $"refresh_token={rawRefreshToken}");
         return client.SendAsync(request).GetAwaiter().GetResult();
+    }
+
+    // ── T21 helpers ───────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Cleans the DB and returns <c>this</c>. Analogous to WithFakeGoogle but
+    /// for scenarios that drive the real Postgres function directly (no fake
+    /// HTTP identity layer needed).
+    /// </summary>
+    public QuizMakerFactory WithRealPostgres()
+    {
+        CleanDb();
+        return this;
+    }
+
+    /// <summary>
+    /// Seeds a user deriving a unique googleSub from the email address and
+    /// returns the new user id.
+    /// </summary>
+    public int SeedUser(string email)
+    {
+        return SeedUser(
+            googleSub:   $"sub-{email}",
+            email:       email,
+            displayName: email);
+    }
+
+    /// <summary>
+    /// Seeds a source, concept, question, and a user_questions row with the
+    /// given SM-2 state. Returns (userId, questionId). When
+    /// <paramref name="userIdOverride"/> is supplied that user is used as owner
+    /// instead of seeding a fresh one.
+    /// </summary>
+    public (int userId, int questionId) SeedReviewableQuestion(
+        int repetitions    = 0,
+        double easeFactor  = 2.5,
+        int intervalDays   = 0,
+        int lapses         = 0,
+        int? userIdOverride = null)
+    {
+        using var scope = Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        int userId;
+        if (userIdOverride.HasValue)
+        {
+            userId = userIdOverride.Value;
+        }
+        else
+        {
+            var user = new User
+            {
+                GoogleSub   = $"sub-seed-{Guid.NewGuid():N}",
+                Email       = $"seed-{Guid.NewGuid():N}@example.com",
+                DisplayName = "Seed User",
+            };
+            db.Users.Add(user);
+            db.SaveChanges();
+            userId = user.Id;
+        }
+
+        var source = new Source
+        {
+            UserId     = userId,
+            Title      = "Seed Source",
+            Body       = "Seed body",
+            Generation = "{}",
+        };
+        db.Sources.Add(source);
+        db.SaveChanges();
+
+        var concept = new Concept
+        {
+            SourceId = source.Id,
+            Label    = "Seed Concept",
+            Summary  = "Seed summary",
+            Ordinal  = 1,
+        };
+        db.Concepts.Add(concept);
+        db.SaveChanges();
+
+        var question = new Question
+        {
+            SourceId  = source.Id,
+            ConceptId = concept.Id,
+            Kind      = QuestionKind.OpenRecall,
+            Prompt    = "Seed question?",
+            Body      = "{}",
+        };
+        db.Questions.Add(question);
+        db.SaveChanges();
+
+        // Insert the user_questions row with explicit SM-2 state.
+        // Use raw SQL so we can set columns that have DB defaults.
+        db.Database.ExecuteSqlRaw(
+            @"INSERT INTO user_questions
+                  (user_id, question_id, ease_factor, interval_days, repetitions, lapses, next_review_at)
+              VALUES
+                  ({0}, {1}, {2}, {3}, {4}, {5}, now())",
+            userId, question.Id, (float)easeFactor, intervalDays, repetitions, lapses);
+
+        return (userId, question.Id);
+    }
+
+    /// <summary>
+    /// Reads a user_questions row from the DB and maps it to
+    /// <see cref="UserQuestionRow"/>.
+    /// </summary>
+    public UserQuestionRow LoadUserQuestion(int userId, int questionId)
+    {
+        using var scope = Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var conn = (NpgsqlConnection)db.Database.GetDbConnection();
+        if (conn.State != ConnectionState.Open) conn.Open();
+
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText =
+            @"SELECT repetitions, lapses, ease_factor, interval_days,
+                     last_reviewed_at, next_review_at
+              FROM user_questions
+              WHERE user_id = @u AND question_id = @q";
+        cmd.Parameters.AddWithValue("u", userId);
+        cmd.Parameters.AddWithValue("q", questionId);
+
+        using var reader = cmd.ExecuteReader();
+        if (!reader.Read())
+            throw new InvalidOperationException(
+                $"No user_questions row for user_id={userId} question_id={questionId}");
+
+        return ReadUserQuestionRow(reader);
+    }
+
+    /// <summary>
+    /// Calls the <c>record_review</c> plpgsql function over the same
+    /// AppDbContext connection used in production and maps the returned row.
+    /// </summary>
+    public UserQuestionRow CallRecordReview(int userId, int questionId, string grade)
+    {
+        using var scope = Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var conn = (NpgsqlConnection)db.Database.GetDbConnection();
+        if (conn.State != ConnectionState.Open) conn.Open();
+
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText =
+            "SELECT * FROM record_review(@u, @q, @g)";
+        cmd.Parameters.AddWithValue("u", userId);
+        cmd.Parameters.AddWithValue("q", questionId);
+        cmd.Parameters.AddWithValue("g", grade);
+
+        using var reader = cmd.ExecuteReader();
+        if (!reader.Read())
+            throw new InvalidOperationException("record_review returned no row.");
+
+        return ReadUserQuestionRow(reader);
+    }
+
+    /// <summary>
+    /// Returns <c>true</c> when any user_questions row exists for
+    /// <paramref name="userId"/>.
+    /// </summary>
+    public bool AnyUserQuestionRow(int userId)
+    {
+        using var scope = Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        return db.UserQuestions.Any(uq => uq.UserId == userId);
+    }
+
+    private static UserQuestionRow ReadUserQuestionRow(System.Data.Common.DbDataReader reader)
+    {
+        return new UserQuestionRow(
+            Repetitions:     reader.GetInt32(reader.GetOrdinal("repetitions")),
+            Lapses:          reader.GetInt32(reader.GetOrdinal("lapses")),
+            EaseFactor:      reader.GetFloat(reader.GetOrdinal("ease_factor")),
+            IntervalDays:    reader.GetInt32(reader.GetOrdinal("interval_days")),
+            LastReviewedAt:  reader.IsDBNull(reader.GetOrdinal("last_reviewed_at"))
+                                 ? null
+                                 : reader.GetDateTime(reader.GetOrdinal("last_reviewed_at")),
+            NextReviewAt:    reader.GetDateTime(reader.GetOrdinal("next_review_at")));
     }
 
     // ── Private helpers ────────────────────────────────────────────────────────
