@@ -215,7 +215,7 @@
     AC1 and AC2 through the orchestrator with a misbehaving fake adapter;
     asserts no `sources` row is created on either failure path.
 
-- [ ] **T19** — Add `cloze` and `open_recall` to `QuestionGenerator`'s allowed
+- [x] **T19** — Add `cloze` and `open_recall` to `QuestionGenerator`'s allowed
       kinds; the prompt picks per concept
   - story: SRC-3
   - depends-on: T18
