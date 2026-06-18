@@ -65,7 +65,7 @@
     the root component renders, importing the real `AppComponent`. Spec lives
     at `web/src/app/app.spec.ts`.
 
-- [ ] **T04** — EF Core + Npgsql wired; `AppDbContext`; first migration
+- [x] **T04** — EF Core + Npgsql wired; `AppDbContext`; first migration
       creating `users` and `refresh_tokens`
   - story: AUTH-1, AUTH-2
   - depends-on: T02
