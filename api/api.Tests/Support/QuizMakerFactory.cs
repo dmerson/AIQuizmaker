@@ -166,6 +166,26 @@ public sealed class QuizMakerFactory : WebApplicationFactory<Program>
     }
 
     /// <summary>
+    /// Loads all <see cref="Concept"/> rows for the given source id.
+    /// </summary>
+    public IReadOnlyList<Concept> LoadConcepts(int sourceId)
+    {
+        using var scope = Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        return db.Concepts.Where(c => c.SourceId == sourceId).ToList();
+    }
+
+    /// <summary>
+    /// Loads all <see cref="Question"/> rows for the given source id.
+    /// </summary>
+    public IReadOnlyList<Question> LoadQuestions(int sourceId)
+    {
+        using var scope = Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        return db.Questions.Where(q => q.SourceId == sourceId).ToList();
+    }
+
+    /// <summary>
     /// Counts rows in <c>users</c> using the provided DI scope.
     /// </summary>
     public long CountUsers(IServiceScope scope)

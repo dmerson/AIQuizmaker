@@ -1,5 +1,10 @@
 // Fake IAnthropicClient for tests.
 // Configured by QuizMakerFactory.WithFakeAnthropic before each scenario.
+//
+// Supports sequenced responses per tool: each call to CallToolAsync consumes
+// the next response in the list for that tool; if calls exceed the list, the
+// LAST entry is reused. This lets tests script multi-call scenarios (e.g. two
+// sequential ReturnQuestions calls with different payloads).
 
 using System.Text.Json;
 using QuizMaker.Api.Endpoints.Generation;
@@ -8,20 +13,46 @@ namespace QuizMaker.Api.Tests;
 
 /// <summary>
 /// Returns canned responses for Anthropic API calls, keyed by tool name.
+/// Each tool can have an ordered list of responses consumed in sequence.
 /// Mutated by <see cref="QuizMakerFactory.WithFakeAnthropic"/> before each
 /// test scenario.
+/// <para>
+/// Call counts are tracked in a shared <see cref="Dictionary{TKey,TValue}"/> so
+/// that reading <see cref="FillGapCallCount"/> on the settings instance (the one
+/// the spec holds) reflects calls made through the injected singleton — after
+/// <see cref="Configure"/> links both instances to the same dictionary.
+/// </para>
 /// </summary>
 public sealed class FakeAnthropic : IAnthropicClient
 {
-    // Keyed by tool name → canned tool-input JSON the model "returns".
-    private readonly Dictionary<string, string> _responsesByTool = new();
+    // Keyed by tool name → ordered list of canned tool-input JSON responses.
+    // Calls consume responses in order; extra calls reuse the last entry.
+    private readonly Dictionary<string, List<string>> _responsesByTool = new();
 
-    /// <summary>Sets the canned tool-input JSON for a given tool name. Fluent.</summary>
+    // Shared call-count dictionary — linked between settings and singleton by Configure().
+    private Dictionary<string, int> _callCountByTool = new();
+
+    /// <summary>
+    /// Appends a canned tool-input JSON response for the given tool name. Fluent.
+    /// Multiple calls for the same tool name queue up responses consumed in order.
+    /// </summary>
     public FakeAnthropic WithToolResponse(string toolName, string inputJson)
     {
-        _responsesByTool[toolName] = inputJson;
+        if (!_responsesByTool.TryGetValue(toolName, out var list))
+        {
+            list = new List<string>();
+            _responsesByTool[toolName] = list;
+        }
+        list.Add(inputJson);
         return this;
     }
+
+    /// <summary>
+    /// Number of fill-gap retry ReturnQuestions calls — i.e. ReturnQuestions calls
+    /// beyond the first one. Zero when no retry was triggered.
+    /// </summary>
+    public int FillGapCallCount =>
+        _callCountByTool.TryGetValue("ReturnQuestions", out var n) ? Math.Max(0, n - 1) : 0;
 
     /// <summary>Configures a concepts response for ReturnConcepts (ordinal order = array order).</summary>
     public static FakeAnthropic WithConcepts(params (string label, string summary)[] concepts)
@@ -41,8 +72,34 @@ public sealed class FakeAnthropic : IAnthropicClient
     public static FakeAnthropic Unused() => new();
 
     /// <summary>
-    /// Sets a ReturnQuestions response: MC questions tagged by concept label.
+    /// 3 concepts; first ReturnQuestions covers Alpha+Beta; the fill-gap retry covers Gamma.
+    /// Expects FillGapCallCount == 1 and all concepts covered after the retry.
+    /// </summary>
+    public static FakeAnthropic ThreeConceptsCoverTwoOnFirstPassFillRestOnRetry()
+        => WithConcepts(("Alpha", "a"), ("Beta", "b"), ("Gamma", "g"))
+            .AndMcQuestions(   // first ReturnQuestions response — covers Alpha + Beta only
+                ("Alpha", "Qa?", new[] { "a", "b", "c", "d" }, 0),
+                ("Beta",  "Qb?", new[] { "a", "b", "c", "d" }, 1))
+            .AndMcQuestions(   // second ReturnQuestions response (fill-gap) — covers Gamma
+                ("Gamma", "Qg?", new[] { "a", "b", "c", "d" }, 2));
+
+    /// <summary>
+    /// 3 concepts; first pass covers Alpha+Beta; retry ALSO fails to cover Gamma.
+    /// The retry response references "Alpha" which is not in the uncovered subset,
+    /// so QuestionGenerator skips it and Gamma stays uncovered.
+    /// </summary>
+    public static FakeAnthropic ThreeConceptsRetryAlsoFails()
+        => WithConcepts(("Alpha", "a"), ("Beta", "b"), ("Gamma", "g"))
+            .AndMcQuestions(
+                ("Alpha", "Qa?",  new[] { "a", "b", "c", "d" }, 0),
+                ("Beta",  "Qb?",  new[] { "a", "b", "c", "d" }, 1))
+            .AndMcQuestions(   // retry returns a question for Alpha (NOT Gamma) → Gamma stays uncovered
+                ("Alpha", "Qa2?", new[] { "a", "b", "c", "d" }, 0));
+
+    /// <summary>
+    /// Appends a ReturnQuestions response: MC questions tagged by concept label.
     /// Composes with <see cref="WithConcepts"/> — call this on the returned instance.
+    /// Calling this method twice queues two sequential responses for ReturnQuestions.
     /// </summary>
     public FakeAnthropic AndMcQuestions(
         params (string conceptLabel, string prompt, string[] choices, int answerIndex)[] questions)
@@ -58,12 +115,22 @@ public sealed class FakeAnthropic : IAnthropicClient
         return WithToolResponse("ReturnQuestions", $"{{\"questions\":[{items}]}}");
     }
 
-    /// <summary>Pushes settings into the shared singleton.</summary>
+    /// <summary>
+    /// Pushes settings into the shared singleton and links the settings instance's
+    /// call-count dictionary to the singleton's, so <see cref="FillGapCallCount"/>
+    /// read on the settings instance reflects calls made through the singleton.
+    /// </summary>
     public void Configure(FakeAnthropic settings)
     {
         _responsesByTool.Clear();
         foreach (var kv in settings._responsesByTool)
-            _responsesByTool[kv.Key] = kv.Value;
+            _responsesByTool[kv.Key] = new List<string>(kv.Value);
+
+        // Create a fresh shared call-count dictionary and link it to both instances
+        // so that FillGapCallCount on the settings object reflects singleton calls.
+        var sharedCounts = new Dictionary<string, int>();
+        _callCountByTool = sharedCounts;
+        settings._callCountByTool = sharedCounts;
     }
 
     public Task<JsonElement> CallToolAsync(
@@ -75,9 +142,15 @@ public sealed class FakeAnthropic : IAnthropicClient
         JsonElement inputSchema,
         CancellationToken ct = default)
     {
-        if (!_responsesByTool.TryGetValue(toolName, out var json))
+        if (!_responsesByTool.TryGetValue(toolName, out var list) || list.Count == 0)
             throw new InvalidOperationException(
                 $"FakeAnthropic has no configured response for tool '{toolName}'.");
+
+        var idx = _callCountByTool.TryGetValue(toolName, out var c) ? c : 0;
+        _callCountByTool[toolName] = idx + 1;
+
+        // Reuse last entry if calls exceed the configured list length.
+        var json = idx < list.Count ? list[idx] : list[^1];
         using var doc = JsonDocument.Parse(json);
         return Task.FromResult(doc.RootElement.Clone());
     }

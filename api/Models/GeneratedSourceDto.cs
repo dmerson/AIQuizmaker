@@ -13,7 +13,8 @@ public sealed record GeneratedSourceDto(
     string Body,
     DateTime CreatedAt,
     IReadOnlyList<ConceptDto> Concepts,
-    IReadOnlyList<QuestionDto> Questions);
+    IReadOnlyList<QuestionDto> Questions,
+    IReadOnlyList<string> UncoveredConcepts);
 
 public sealed record ConceptDto(int Id, string Label, string Summary, int Ordinal);
 

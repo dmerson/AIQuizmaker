@@ -5,4 +5,5 @@ public sealed record SourceDto(
     int UserId,
     string Title,
     string Body,
-    DateTime CreatedAt);
+    DateTime CreatedAt,
+    IReadOnlyList<string> UncoveredConcepts = null!);

@@ -13,7 +13,6 @@
        JwtAuthorization.spec.cs and Support/QuizMakerFactory.cs are compilable
        and intentionally NOT excluded. -->
   <ItemGroup>
-    <Compile Remove="Features/Sources/SourceCoverage.spec.cs" />
     <Compile Remove="Features/Reviews/RecordReview.spec.cs" />
   </ItemGroup>
 

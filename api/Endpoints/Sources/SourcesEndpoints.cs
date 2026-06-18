@@ -110,13 +110,13 @@ public static class SourcesEndpoints
         db.Sources.Add(source);
         await db.SaveChangesAsync(); // assigns source.Id before passing to orchestrator
 
-        var (concepts, questions) = await orchestrator.GenerateAsync(source);
+        var result = await orchestrator.GenerateAsync(source);
 
         await tx.CommitAsync();
 
         return Results.Created(
             $"/sources/{source.Id}",
-            BuildResponse(source, concepts, questions));
+            BuildResponse(source, result.Concepts, result.Questions, result.UncoveredConcepts));
     }
 
     /// <summary>
@@ -127,7 +127,8 @@ public static class SourcesEndpoints
     private static GeneratedSourceDto BuildResponse(
         Source source,
         IReadOnlyList<Concept> concepts,
-        IReadOnlyList<Question> questions)
+        IReadOnlyList<Question> questions,
+        IReadOnlyList<string> uncoveredConcepts)
     {
         var conceptDtos = concepts
             .Select(c => new ConceptDto(c.Id, c.Label, c.Summary, c.Ordinal))
@@ -149,7 +150,8 @@ public static class SourcesEndpoints
             source.Body,
             source.CreatedAt,
             conceptDtos,
-            questionDtos);
+            questionDtos,
+            uncoveredConcepts);
     }
 
     /// <summary>Maps the DB enum to the snake_case wire string.</summary>
