@@ -175,7 +175,35 @@ Curated by `/document`. Distinct from the `~/.claude` memory system.
 - **To resume:** `dotnet --list-sdks` shows 10.x; re-run
   `/build-loop docs/PLAN.md`.
 
-### [2026-06-18] /build-loop — T06 committed but NOT gated (resume here)
+### [2026-06-18] /build-loop — Phase 1 (auth) COMPLETE; next is T09
+- **State:** T06–T08 built, opus-reviewed (T08 failed once on a token-leak
+  origin-match bug, fixed + re-passed), smoke-tested, committed; PLAN boxes
+  `- [x]` through **T08**. Working tree clean. Full API suite = **25 tests**
+  green and deterministic (TRUNCATE auto-clean); web suite = **9** jest tests,
+  2 red web specs still ignored by exact path.
+- **Auth slice shipped:** Google id-token POST sign-in (`/auth/google/callback`),
+  refresh-rotation + signout (`/auth/refresh`, `/auth/signout`), Angular
+  in-memory token + interceptor (parsed-origin bearer/withCredentials, refresh
+  -once on 401), sign-in page, `/sign-in` route. `Google:ClientId` is in
+  user-secrets (real id, not committed).
+- **Stopped on purpose:** user scoped this run to Phase 1 only; pausing for
+  their review before Phase 2.
+- **Known follow-ups / debt (not blockers):**
+  1. ⚠️ **Dedicated test DB** before the app holds real data — current tests
+     `TRUNCATE users, refresh_tokens` on the dev Neon DB.
+  2. **Doc reconciliation** (`/document`): ARCHITECTURE/PLAN describe a Google
+     redirect handshake; we built the GIS **id-token POST** flow (T06 + T08).
+  3. No token-family/chain revocation on reuse-after-rotation (rotated token
+     is simply rejected) — explicitly out of v1 scope.
+  4. CORS for credentialed cross-origin auth cookie is **T34**; the
+     SameSite=Strict refresh cookie won't flow cross-site in dev until then.
+- **To resume Phase 2:** re-run `/build-loop docs/PLAN.md`; it continues at
+  **T09** (migration: sources/concepts/questions/user_questions + enums).
+  Note T09's spec (`SourcesMigration.spec.cs`) is new (builder authors it);
+  the 3 remaining red specs (CreateSource, SourceCoverage, RecordReview) get
+  un-excluded by their owning tasks (T10/T16, T17, T21).
+
+### [2026-06-18] /build-loop — T06 committed but NOT gated (superseded — now gated & done)
 - **State:** T06 (Google sign-in `POST /auth/google/callback`) is BUILT and
   committed (`feat(T06) ... [review pending]`). `dotnet test api/api.Tests`
   = **16 passed, twice** (deterministic). BUT it has NOT been through the
