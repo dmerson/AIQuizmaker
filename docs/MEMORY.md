@@ -173,4 +173,31 @@ Curated by `/document`. Distinct from the `~/.claude` memory system.
   specs/smoke). Real Google client id/secret would only be needed for a true
   browser sign-in, which can't be automated here.
 - **To resume:** `dotnet --list-sdks` shows 10.x; re-run
-  `/build-loop docs/PLAN.md`; it continues at T06.
+  `/build-loop docs/PLAN.md`.
+
+### [2026-06-18] /build-loop — T06 committed but NOT gated (resume here)
+- **State:** T06 (Google sign-in `POST /auth/google/callback`) is BUILT and
+  committed (`feat(T06) ... [review pending]`). `dotnet test api/api.Tests`
+  = **16 passed, twice** (deterministic). BUT it has NOT been through the
+  reviewer(opus) gate or the live-binary smoke, and its PLAN.md box is still
+  `- [ ]` on purpose. Working tree should be clean (everything committed).
+- **Test-DB decision (applies from T06 on):** reuse the dev Neon DB with
+  auto-clean — `QuizMakerFactory` runs `TRUNCATE refresh_tokens, users
+  RESTART IDENTITY CASCADE` and test parallelization is disabled
+  (`api/api.Tests/AssemblyInfo.cs`). ⚠️ FOLLOW-UP: switch to a dedicated Neon
+  test DB before the app holds real data, or tests will wipe it.
+- **Scope for this run:** user asked to finish **Phase 1 auth only**
+  (T06–T08), then stop for review.
+- **NEXT ACTIONS (in order):**
+  1. Run the reviewer(opus) gate on the T06 diff (`git show` the T06 commit);
+     if FAIL, fix via builder, then re-commit.
+  2. Smoke the live binary: boot api, `POST /auth/google/callback` — note the
+     real Google verifier will reject a fake token, so smoke is best done with
+     the in-process fake (the spec already does this); at minimum confirm the
+     app still boots and `/health`/`/whoami` behave.
+  3. On PASS, check the T06 box in PLAN.md and commit that.
+  4. Continue T07 (`POST /auth/refresh` rotation + `POST /auth/signout`) and
+     T08 (Angular auth interceptor + sign-in). Then STOP for user review.
+- **Google config:** real `Google:ClientId` is read from config/user-secrets
+  for the production verifier; NOT set yet and NOT needed for specs/smoke
+  (verifier is faked at the composition boundary).
