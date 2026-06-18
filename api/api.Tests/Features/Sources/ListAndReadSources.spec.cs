@@ -22,7 +22,9 @@ public sealed class ListAndReadSourcesFeature
 
         public SourcesAreReturnedNewestFirst(QuizMakerFactory factory)
         {
-            factory.WithFakeAnthropic(FakeAnthropic.Unused());
+            // POST /sources now runs two-pass generation, so the fake must supply
+            // both ReturnConcepts and ReturnQuestions responses.
+            factory.WithFakeAnthropic(FakeAnthropic.OneConceptOneMcQuestion());
             var userId = factory.SeedUser();
             var client = factory.CreateAuthenticatedClient(userId);
 
@@ -65,7 +67,9 @@ public sealed class ListAndReadSourcesFeature
 
         public AnotherUsersSourceIsNotVisible(QuizMakerFactory factory)
         {
-            factory.WithFakeAnthropic(FakeAnthropic.Unused());
+            // POST /sources now runs two-pass generation, so the fake must supply
+            // both ReturnConcepts and ReturnQuestions responses.
+            factory.WithFakeAnthropic(FakeAnthropic.OneConceptOneMcQuestion());
 
             var userAId = factory.SeedUser(
                 googleSub:   "sub-user-a",

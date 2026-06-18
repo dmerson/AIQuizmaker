@@ -33,7 +33,9 @@ public sealed class FakeAnthropic : IAnthropicClient
 
     /// <summary>Back-compat: one concept + one MC question scenario (T10 CreateSource spec).</summary>
     public static FakeAnthropic OneConceptOneMcQuestion()
-        => WithConcepts(("Photosynthesis", "Plants convert light to energy."));
+        => WithConcepts(("Photosynthesis", "Plants convert light to energy."))
+            .AndMcQuestions(("Photosynthesis", "What do plants convert light into?",
+                new[] { "Energy", "Water", "Soil", "Air" }, 0));
 
     /// <summary>Anthropic must not be called in this scenario.</summary>
     public static FakeAnthropic Unused() => new();

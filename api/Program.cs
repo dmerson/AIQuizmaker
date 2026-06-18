@@ -45,6 +45,10 @@ builder.Services.AddScoped<ConceptExtractor>();
 // QuestionGenerator is scoped because it takes AppDbContext.
 builder.Services.AddScoped<QuestionGenerator>();
 
+// GenerationOrchestrator coordinates the two passes; scoped so it shares the
+// same AppDbContext instance as ConceptExtractor and QuestionGenerator.
+builder.Services.AddScoped<GenerationOrchestrator>();
+
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer();

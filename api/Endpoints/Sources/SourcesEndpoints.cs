@@ -1,10 +1,13 @@
 // Sources endpoints — SRC-1
-// POST /sources — validates and persists a source row, returns 201 + SourceDto.
+// POST /sources — validates, inserts, runs two-pass generation in one transaction,
+//                 returns 201 + GeneratedSourceDto (source + concepts + questions).
 
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using QuizMaker.Api.Data;
+using QuizMaker.Api.Endpoints.Generation;
 using QuizMaker.Api.Models;
 
 namespace QuizMaker.Api.Endpoints.Sources;
@@ -67,10 +70,13 @@ public static class SourcesEndpoints
     private static async Task<IResult> HandleCreateSource(
         CreateSourceRequest request,
         ClaimsPrincipal user,
-        AppDbContext db)
+        AppDbContext db,
+        GenerationOrchestrator orchestrator)
     {
         var text = request.Text;
 
+        // Validation runs BEFORE any DB work so the transaction is never opened
+        // on invalid input and FakeAnthropic.Unused() test cases remain unaffected.
         if (text is not null && text.Length > MaxTextLength)
             return Results.Json(
                 new { code = "text_too_long", message = $"Text exceeds {MaxTextLength} characters." },
@@ -97,18 +103,63 @@ public static class SourcesEndpoints
             Generation = "{}",
         };
 
-        db.Sources.Add(source);
-        await db.SaveChangesAsync();
+        // Single transaction: source insert + concept extraction + question generation
+        // are all committed atomically. If any step fails the entire operation rolls back.
+        await using var tx = await db.Database.BeginTransactionAsync();
 
-        var dto = new SourceDto(
+        db.Sources.Add(source);
+        await db.SaveChangesAsync(); // assigns source.Id before passing to orchestrator
+
+        var (concepts, questions) = await orchestrator.GenerateAsync(source);
+
+        await tx.CommitAsync();
+
+        return Results.Created(
+            $"/sources/{source.Id}",
+            BuildResponse(source, concepts, questions));
+    }
+
+    /// <summary>
+    /// Maps a persisted source + its generated artifacts to the wire response DTO.
+    /// The top-level fields Id/UserId/Title/Body/CreatedAt mirror the older SourceDto
+    /// contract so existing callers that only read those fields continue to work.
+    /// </summary>
+    private static GeneratedSourceDto BuildResponse(
+        Source source,
+        IReadOnlyList<Concept> concepts,
+        IReadOnlyList<Question> questions)
+    {
+        var conceptDtos = concepts
+            .Select(c => new ConceptDto(c.Id, c.Label, c.Summary, c.Ordinal))
+            .ToList();
+
+        var questionDtos = questions
+            .Select(q => new QuestionDto(
+                q.Id,
+                q.ConceptId,
+                ToWireKind(q.Kind),
+                q.Prompt,
+                JsonDocument.Parse(q.Body).RootElement.Clone()))
+            .ToList();
+
+        return new GeneratedSourceDto(
             source.Id,
             source.UserId,
             source.Title,
             source.Body,
-            source.CreatedAt);
-
-        return Results.Created($"/sources/{source.Id}", dto);
+            source.CreatedAt,
+            conceptDtos,
+            questionDtos);
     }
+
+    /// <summary>Maps the DB enum to the snake_case wire string.</summary>
+    private static string ToWireKind(QuestionKind kind) => kind switch
+    {
+        QuestionKind.MultipleChoice => "multiple_choice",
+        QuestionKind.Cloze         => "cloze",
+        QuestionKind.OpenRecall    => "open_recall",
+        _                          => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
+    };
 
     private sealed record CreateSourceRequest(string? Text);
 }
