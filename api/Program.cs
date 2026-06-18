@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using QuizMaker.Api.Auth;
 using QuizMaker.Api.Data;
+using QuizMaker.Api.Endpoints;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -13,9 +14,16 @@ builder.Services.AddDbContext<AppDbContext>(o =>
     o.UseNpgsql(builder.Configuration.GetConnectionString("Default"))
      .UseSnakeCaseNamingConvention());
 
-// ── JWT ───────────────────────────────────────────────────────────────────────
+// ── Auth services ─────────────────────────────────────────────────────────────
 // Fail fast: JwtTokenService constructor throws if Jwt:Key is missing/too short.
 builder.Services.AddSingleton<JwtTokenService>();
+
+// IGoogleTokenVerifier: real impl reads Google:ClientId from config.
+// Tests replace this with a fake via WebApplicationFactory.ConfigureServices.
+builder.Services.AddSingleton<IGoogleTokenVerifier, GoogleTokenVerifier>();
+
+// RefreshTokenService is scoped because it takes AppDbContext.
+builder.Services.AddScoped<RefreshTokenService>();
 
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -53,6 +61,8 @@ app.MapGet("/whoami", (ClaimsPrincipal user) =>
     return Results.Ok(new { sub, email });
 })
 .RequireAuthorization();
+
+app.MapAuthEndpoints();
 
 app.Run();
 

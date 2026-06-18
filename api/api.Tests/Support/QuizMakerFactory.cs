@@ -1,19 +1,27 @@
-// Test harness — minimal version for T05.
-// T06 extends it with Google/seed helpers; T10 and T16 add Anthropic fakes.
+// Test harness — extended in T06 with Google/seed helpers.
 //
 // Design contract:
-//   - Injects FIXED known Jwt:* values so tests are independent of developer
-//     user-secrets while issuance and validation stay consistent.
-//   - CreateAuthenticatedClient resolves JwtTokenService from the app's DI so
-//     tokens minted here are structurally identical to production tokens.
+//   - UseEnvironment("Development") so user-secrets supply the real Neon
+//     connection string. JWT config is overridden in-memory (last-wins).
+//   - IGoogleTokenVerifier is replaced with FakeGoogleTokenVerifier (singleton)
+//     at the composition boundary; WithFakeGoogle cleans the DB and mutates it.
+//   - WithFakeGoogle cleans the DB on EVERY call (not once per factory lifetime)
+//     because xUnit re-instantiates the test class for each [Fact], so each
+//     [Fact] constructor calls WithFakeGoogle and must see a clean slate.
+//   - CreateAuthenticatedClient remains working as before.
 
 using System.IdentityModel.Tokens.Jwt;
+using System.Net;
 using System.Net.Http.Headers;
+using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using QuizMaker.Api.Auth;
+using QuizMaker.Api.Data;
+using QuizMaker.Api.Models;
 
 namespace QuizMaker.Api.Tests;
 
@@ -26,26 +34,170 @@ public sealed class QuizMakerFactory : WebApplicationFactory<Program>
     internal const string TestJwtAudience = "quizmaker-spa";
     internal const string TestJwtMinutes  = "15";
 
+    // Shared fake verifier — mutated by WithFakeGoogle before each scenario.
+    private readonly FakeGoogleTokenVerifier _fakeVerifier = new();
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        builder.UseEnvironment("Test");
+        // Load real user-secrets (supplies the Neon connection string).
+        builder.UseEnvironment("Development");
 
         builder.ConfigureAppConfiguration((_, config) =>
         {
-            // Override/inject JWT config so tests don't depend on user-secrets.
+            // Override JWT config; these values win over user-secrets because
+            // AddInMemoryCollection added last takes highest priority.
             config.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["Jwt:Key"]                = TestJwtKey,
                 ["Jwt:Issuer"]             = TestJwtIssuer,
                 ["Jwt:Audience"]           = TestJwtAudience,
                 ["Jwt:AccessTokenMinutes"] = TestJwtMinutes,
-                // Keep a dummy connection string so DbContext registration
-                // doesn't throw before the test overrides it (if needed).
-                ["ConnectionStrings:Default"] =
-                    "Host=localhost;Database=quizmaker_test;Username=test;Password=test",
+                // Do NOT override ConnectionStrings:Default — user-secrets supply it.
             });
         });
+
+        builder.ConfigureServices(services =>
+        {
+            // Replace the real GoogleTokenVerifier with our fake singleton.
+            services.AddSingleton<IGoogleTokenVerifier>(_fakeVerifier);
+        });
     }
+
+    // ── DB cleanup ────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Deletes all rows from both auth tables.
+    /// Called on EVERY <see cref="WithFakeGoogle"/> because xUnit re-instantiates
+    /// the test class once per [Fact] — each [Fact] constructor calls WithFakeGoogle
+    /// and must start with a clean DB.
+    /// </summary>
+    private void CleanDb()
+    {
+        using var scope = Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        // DELETE respects FK constraints: child first, then parent.
+        db.Database.ExecuteSqlRaw("DELETE FROM refresh_tokens;");
+        db.Database.ExecuteSqlRaw("DELETE FROM users;");
+        // Reset serial sequences for predictable ids across runs.
+        db.Database.ExecuteSqlRaw(
+            "ALTER SEQUENCE users_id_seq RESTART WITH 1;" +
+            "ALTER SEQUENCE refresh_tokens_id_seq RESTART WITH 1;");
+    }
+
+    // ── Public helpers used by the spec ───────────────────────────────────────
+
+    /// <summary>
+    /// Cleans the DB, configures the fake verifier to return the given identity,
+    /// and returns <c>this</c> so the caller can chain into <c>CreateClient()</c>.
+    /// </summary>
+    public QuizMakerFactory WithFakeGoogle(string googleSub, string email, string displayName)
+    {
+        CleanDb();
+        _fakeVerifier.Configure(googleSub, email, displayName);
+        return this;
+    }
+
+    /// <summary>
+    /// Counts rows in <c>users</c> using the provided DI scope.
+    /// </summary>
+    public long CountUsers(IServiceScope scope)
+    {
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        return db.Users.LongCount();
+    }
+
+    /// <summary>
+    /// Returns the user row with the highest id (i.e. the most recently inserted).
+    /// </summary>
+    public User LatestUser()
+    {
+        using var scope = Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        return db.Users.OrderByDescending(u => u.Id).First();
+    }
+
+    /// <summary>
+    /// Inserts a user row directly (bypassing the endpoint) and returns its id.
+    /// Used by the ReturningSignIn scenario to pre-seed a user.
+    /// </summary>
+    public int SeedUser(string googleSub, string email, string displayName)
+    {
+        using var scope = Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var user = new User
+        {
+            GoogleSub   = googleSub,
+            Email       = email,
+            DisplayName = displayName,
+        };
+        db.Users.Add(user);
+        db.SaveChanges();
+        return user.Id;
+    }
+
+    /// <summary>
+    /// Parses the <c>accessToken</c> field from the JSON response body.
+    /// Returns <c>null</c> if not present.
+    /// </summary>
+    public string? ReadAccessJwt(HttpResponseMessage response)
+    {
+        var body = response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+        if (string.IsNullOrWhiteSpace(body)) return null;
+        var doc = JsonDocument.Parse(body);
+        if (doc.RootElement.TryGetProperty("accessToken", out var prop))
+            return prop.GetString();
+        return null;
+    }
+
+    /// <summary>
+    /// Parses the <c>Set-Cookie: refresh_token</c> header into a
+    /// <see cref="System.Net.Cookie"/> so the caller can inspect <c>.HttpOnly</c>.
+    /// </summary>
+    public Cookie ReadRefreshCookie(HttpResponseMessage response)
+    {
+        // WebApplicationFactory's in-process test client surfaces Set-Cookie
+        // headers on the response message (not via a CookieContainer by default).
+        var setCookieHeaders = response.Headers
+            .Where(h => h.Key.Equals("Set-Cookie", StringComparison.OrdinalIgnoreCase))
+            .SelectMany(h => h.Value)
+            .ToList();
+
+        // Also look in content headers (ASP.NET sometimes puts them there).
+        var contentCookieHeaders = response.Content.Headers
+            .Where(h => h.Key.Equals("Set-Cookie", StringComparison.OrdinalIgnoreCase))
+            .SelectMany(h => h.Value)
+            .ToList();
+
+        var all = setCookieHeaders.Concat(contentCookieHeaders).ToList();
+
+        var cookieHeader = all.FirstOrDefault(h =>
+            h.StartsWith("refresh_token", StringComparison.OrdinalIgnoreCase))
+            ?? throw new InvalidOperationException(
+                $"No Set-Cookie: refresh_token header found. Headers: [{string.Join(", ", all)}]");
+
+        return ParseSetCookieHeader(cookieHeader);
+    }
+
+    /// <summary>
+    /// Decodes the access JWT from the response body and returns the integer
+    /// user id from the <c>sub</c> claim.
+    /// </summary>
+    public int ReadUserIdFromJwt(HttpResponseMessage response)
+    {
+        var token = ReadAccessJwt(response)
+            ?? throw new InvalidOperationException("No accessToken in response body.");
+
+        var handler = new JwtSecurityTokenHandler();
+        var jwt = handler.ReadJwtToken(token);
+        var sub = jwt.Subject
+               ?? jwt.Claims.FirstOrDefault(c => c.Type == JwtRegisteredClaimNames.Sub)?.Value
+               ?? throw new InvalidOperationException("JWT has no sub claim.");
+
+        return int.Parse(sub);
+    }
+
+    // ── Existing helper — unchanged ────────────────────────────────────────────
 
     /// <summary>
     /// Creates an <see cref="HttpClient"/> that carries a valid Bearer JWT
@@ -59,8 +211,38 @@ public sealed class QuizMakerFactory : WebApplicationFactory<Program>
 
         var client = CreateClient();
         client.DefaultRequestHeaders.Authorization =
-            new AuthenticationHeaderValue(
-                "Bearer", token);
+            new AuthenticationHeaderValue("Bearer", token);
         return client;
+    }
+
+    // ── Private helpers ────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Minimal Set-Cookie header parser that populates the fields the spec checks.
+    /// Handles: name=value; HttpOnly; Secure; SameSite=...; Path=...; Expires=...
+    /// </summary>
+    private static Cookie ParseSetCookieHeader(string header)
+    {
+        var parts = header.Split(';', StringSplitOptions.TrimEntries);
+
+        // First part is name=value
+        var nameValue = parts[0].Split('=', 2);
+        var cookie = new Cookie(nameValue[0].Trim(), nameValue.Length > 1 ? nameValue[1].Trim() : "");
+
+        foreach (var part in parts.Skip(1))
+        {
+            if (part.Equals("HttpOnly", StringComparison.OrdinalIgnoreCase))
+                cookie.HttpOnly = true;
+            else if (part.Equals("Secure", StringComparison.OrdinalIgnoreCase))
+                cookie.Secure = true;
+            else if (part.StartsWith("Path=", StringComparison.OrdinalIgnoreCase))
+                cookie.Path = part[5..];
+            else if (part.StartsWith("Expires=", StringComparison.OrdinalIgnoreCase)
+                     && DateTime.TryParse(part[8..], out var exp))
+                cookie.Expires = exp;
+            // SameSite: System.Net.Cookie doesn't expose SameSite; spec only checks HttpOnly.
+        }
+
+        return cookie;
     }
 }
