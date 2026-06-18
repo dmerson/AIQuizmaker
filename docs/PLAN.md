@@ -134,7 +134,7 @@
     (in this plan) covers SRC-1 AC1, AC2 (413), AC3 (400) through
     `WebApplicationFactory`.
 
-- [ ] **T11** — `GET /sources` and `GET /sources/{id}` with owned-by-me guard
+- [x] **T11** — `GET /sources` and `GET /sources/{id}` with owned-by-me guard
   - story: MGM-1, MGM-2, AUTH-4
   - depends-on: T10
   - parallel-group: —
