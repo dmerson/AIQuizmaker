@@ -116,7 +116,7 @@
 
 ## Phase 2 — Source skeleton (no AI yet)
 
-- [ ] **T09** — Migration: `sources`, `concepts`, `questions`, `user_questions`,
+- [x] **T09** — Migration: `sources`, `concepts`, `questions`, `user_questions`,
       `question_kind` and `review_grade` enums
   - story: SRC-1, SRC-2, SRC-3, REV-2
   - depends-on: T04
