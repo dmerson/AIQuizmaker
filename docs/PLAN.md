@@ -125,7 +125,7 @@
     `api/api.Tests/Features/Foundations/SourcesMigration.spec.cs` asserts
     every column and constraint named in `docs/ARCHITECTURE.md §Data model`.
 
-- [ ] **T10** — `POST /sources` accepts `{ text }`, validates length, persists
+- [x] **T10** — `POST /sources` accepts `{ text }`, validates length, persists
       a `sources` row **only** (no AI yet)
   - story: SRC-1
   - depends-on: T09, T05
