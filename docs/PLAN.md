@@ -154,7 +154,7 @@
 
 ## Phase 3 — AI generation (MC-only first, then full mix)
 
-- [ ] **T13** — `IAnthropicClient` wrapper: config (model, key), tool-use call,
+- [x] **T13** — `IAnthropicClient` wrapper: config (model, key), tool-use call,
       timeouts, retries on transport
   - story: SRC-2, SRC-3, SRC-5
   - depends-on: T02
