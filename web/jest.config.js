@@ -2,12 +2,12 @@
 const config = {
   preset: 'jest-preset-angular',
   setupFilesAfterEnv: ['<rootDir>/setup-jest.ts'],
-  // Exclude feature specs whose components don't exist yet.
-  // Remove this entry (or narrow the pattern) when a feature task is built.
-  // e.g. once McCardComponent is built, remove "features/reviews" from this list.
+  // Exclude only the feature specs whose components don't exist yet.
+  // Remove an entry when the corresponding feature component is built.
   testPathIgnorePatterns: [
     '/node_modules/',
-    '<rootDir>/src/app/features/',
+    '<rootDir>/src/app/features/reviews/cards/mc-card.spec.ts',
+    '<rootDir>/src/app/features/sources/create-source.spec.ts',
   ],
   testEnvironment: 'jsdom',
   transform: {

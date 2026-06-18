@@ -105,7 +105,7 @@
     covers AUTH-2 AC2 (rotation), AUTH-2 AC3 (replay→401), AUTH-3 AC1
     (signout revokes + clears cookie) through the real factory.
 
-- [ ] **T08** — Angular auth interceptor + sign-in page + token-in-memory store
+- [x] **T08** — Angular auth interceptor + sign-in page + token-in-memory store
       + redirect-after-callback
   - story: AUTH-1, AUTH-2, AUTH-3
   - depends-on: T07, T03
