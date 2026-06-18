@@ -186,6 +186,17 @@ public sealed class QuizMakerFactory : WebApplicationFactory<Program>
     }
 
     /// <summary>
+    /// Counts all <see cref="Source"/> rows in the database.
+    /// Used to verify transaction rollback when AI fails.
+    /// </summary>
+    public int CountSources()
+    {
+        using var scope = Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        return db.Sources.Count();
+    }
+
+    /// <summary>
     /// Counts rows in <c>users</c> using the provided DI scope.
     /// </summary>
     public long CountUsers(IServiceScope scope)

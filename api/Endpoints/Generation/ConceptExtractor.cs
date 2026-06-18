@@ -61,13 +61,15 @@ public sealed class ConceptExtractor
     {
         using var schemaDoc = JsonDocument.Parse(InputSchemaJson);
 
-        var result = await _anthropic.CallToolAsync(
+        var result = await SchemaRetry.InvokeAsync(
+            anthropic: _anthropic,
             model: _model,
             systemPrompt: SystemPrompt,
             userMessage: source.Body,
             toolName: ToolName,
             toolDescription: ToolDescription,
             inputSchema: schemaDoc.RootElement,
+            requiredArrayProperty: "concepts",
             ct: ct);
 
         var concepts = new List<Concept>();

@@ -79,13 +79,15 @@ public sealed class QuestionGenerator
         var conceptList = string.Join("\n", concepts.Select(c => $"- {c.Label}: {c.Summary}"));
         var userMessage = $"Passage:\n{source.Body}\n\nConcepts:\n{conceptList}";
 
-        var result = await _anthropic.CallToolAsync(
+        var result = await SchemaRetry.InvokeAsync(
+            anthropic: _anthropic,
             model: _model,
             systemPrompt: SystemPrompt,
             userMessage: userMessage,
             toolName: ToolName,
             toolDescription: ToolDescription,
             inputSchema: schemaDoc.RootElement,
+            requiredArrayProperty: "questions",
             ct: ct);
 
         // Map concept label → id for tagging (case-insensitive to be robust).

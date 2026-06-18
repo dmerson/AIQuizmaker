@@ -32,6 +32,9 @@ public sealed class FakeAnthropic : IAnthropicClient
     // Shared call-count dictionary — linked between settings and singleton by Configure().
     private Dictionary<string, int> _callCountByTool = new();
 
+    // When set, CallToolAsync invokes this action (which throws) before any response lookup.
+    private Action? _throwOnCall;
+
     /// <summary>
     /// Appends a canned tool-input JSON response for the given tool name. Fluent.
     /// Multiple calls for the same tool name queue up responses consumed in order.
@@ -70,6 +73,18 @@ public sealed class FakeAnthropic : IAnthropicClient
 
     /// <summary>Anthropic must not be called in this scenario.</summary>
     public static FakeAnthropic Unused() => new();
+
+    /// <summary>Simulates the AI provider being unreachable (transport/5xx after retries).</summary>
+    public static FakeAnthropic TransportFailure()
+    {
+        var fake = new FakeAnthropic();
+        fake._throwOnCall = () => throw new AiUnavailableException("Simulated transport failure.");
+        return fake;
+    }
+
+    /// <summary>Simulates a schema-violating ReturnConcepts response (missing "concepts" array).</summary>
+    public static FakeAnthropic InvalidConceptsResponse()
+        => new FakeAnthropic().WithToolResponse("ReturnConcepts", "{\"unexpected\":\"shape\"}");
 
     /// <summary>
     /// 3 concepts; first ReturnQuestions covers Alpha+Beta; the fill-gap retry covers Gamma.
@@ -126,6 +141,9 @@ public sealed class FakeAnthropic : IAnthropicClient
         foreach (var kv in settings._responsesByTool)
             _responsesByTool[kv.Key] = new List<string>(kv.Value);
 
+        // Copy the throw-on-call action (null = no throwing).
+        _throwOnCall = settings._throwOnCall;
+
         // Create a fresh shared call-count dictionary and link it to both instances
         // so that FillGapCallCount on the settings object reflects singleton calls.
         var sharedCounts = new Dictionary<string, int>();
@@ -142,6 +160,9 @@ public sealed class FakeAnthropic : IAnthropicClient
         JsonElement inputSchema,
         CancellationToken ct = default)
     {
+        // If a transport-failure simulation is configured, throw before any response lookup.
+        _throwOnCall?.Invoke();
+
         if (!_responsesByTool.TryGetValue(toolName, out var list) || list.Count == 0)
             throw new InvalidOperationException(
                 $"FakeAnthropic has no configured response for tool '{toolName}'.");

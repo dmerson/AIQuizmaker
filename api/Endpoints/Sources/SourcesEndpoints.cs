@@ -104,19 +104,36 @@ public static class SourcesEndpoints
         };
 
         // Single transaction: source insert + concept extraction + question generation
-        // are all committed atomically. If any step fails the entire operation rolls back.
-        await using var tx = await db.Database.BeginTransactionAsync();
+        // are all committed atomically. If any AI step fails the transaction is disposed
+        // without commit, rolling back the source insert automatically.
+        try
+        {
+            await using var tx = await db.Database.BeginTransactionAsync();
 
-        db.Sources.Add(source);
-        await db.SaveChangesAsync(); // assigns source.Id before passing to orchestrator
+            db.Sources.Add(source);
+            await db.SaveChangesAsync(); // assigns source.Id before passing to orchestrator
 
-        var result = await orchestrator.GenerateAsync(source);
+            var result = await orchestrator.GenerateAsync(source);
 
-        await tx.CommitAsync();
+            await tx.CommitAsync();
 
-        return Results.Created(
-            $"/sources/{source.Id}",
-            BuildResponse(source, result.Concepts, result.Questions, result.UncoveredConcepts));
+            return Results.Created(
+                $"/sources/{source.Id}",
+                BuildResponse(source, result.Concepts, result.Questions, result.UncoveredConcepts));
+        }
+        catch (AiUnavailableException)
+        {
+            // tx disposed without commit on the way out → source insert rolled back.
+            return Results.Json(
+                new { code = "ai_unavailable", message = "The question generator is temporarily unavailable. Please try again." },
+                statusCode: 502);
+        }
+        catch (AiInvalidResponseException)
+        {
+            return Results.Json(
+                new { code = "ai_invalid_response", message = "The question generator returned an unexpected response. Please try again." },
+                statusCode: 502);
+        }
     }
 
     /// <summary>

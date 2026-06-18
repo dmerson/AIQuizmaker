@@ -78,7 +78,9 @@ internal sealed class AnthropicHttpClient : IAnthropicClient
                     continue;
                 }
 
-                response.EnsureSuccessStatusCode();
+                if (!response.IsSuccessStatusCode)
+                    throw new AiUnavailableException(
+                        $"Anthropic API returned non-success status {(int)response.StatusCode}.");
 
                 var doc = await response.Content.ReadFromJsonAsync<JsonDocument>(cancellationToken: ct)
                     ?? throw new InvalidOperationException("Anthropic returned empty response.");
@@ -96,9 +98,19 @@ internal sealed class AnthropicHttpClient : IAnthropicClient
 
                 return toolUseBlock.GetProperty("input").Clone();
             }
-            catch (HttpRequestException) when (attempt < MaxRetries - 1)
+            catch (AiUnavailableException)
+            {
+                // Non-success HTTP status — propagate immediately (already past retries).
+                throw;
+            }
+            catch (HttpRequestException ex) when (attempt < MaxRetries - 1)
             {
                 await Task.Delay(RetryDelay, ct);
+                _ = ex; // suppress unused-variable warning
+            }
+            catch (HttpRequestException ex)
+            {
+                throw new AiUnavailableException("Anthropic API request failed.", ex);
             }
             finally
             {
@@ -106,6 +118,6 @@ internal sealed class AnthropicHttpClient : IAnthropicClient
             }
         }
 
-        throw new InvalidOperationException("All Anthropic retry attempts failed.");
+        throw new AiUnavailableException("Anthropic API unavailable after retries.");
     }
 }
