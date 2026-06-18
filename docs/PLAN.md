@@ -164,7 +164,7 @@
     wrapper against a stub HTTP handler; asserts tool-call request shape and
     response decoding for a canned fixture.
 
-- [ ] **T14** — `ConceptExtractor` (pass 1): `ReturnConcepts` tool, system
+- [x] **T14** — `ConceptExtractor` (pass 1): `ReturnConcepts` tool, system
       prompt, persistence into `concepts`
   - story: SRC-2
   - depends-on: T13, T09
