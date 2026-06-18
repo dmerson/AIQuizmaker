@@ -87,7 +87,7 @@
 
 ## Phase 1 — Auth end-to-end
 
-- [ ] **T06** — ASP.NET Core Identity + `AddGoogle()` handshake;
+- [x] **T06** — ASP.NET Core Identity + `AddGoogle()` handshake;
       `/auth/google/callback` mints first access JWT + refresh row
   - story: AUTH-1
   - depends-on: T05
