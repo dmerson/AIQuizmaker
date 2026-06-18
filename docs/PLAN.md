@@ -97,7 +97,7 @@
     given a faked Google id-token, hitting the callback creates a user row
     and returns a JWT + sets the refresh cookie.
 
-- [ ] **T07** — `POST /auth/refresh` with token rotation; `POST /auth/signout`
+- [x] **T07** — `POST /auth/refresh` with token rotation; `POST /auth/signout`
   - story: AUTH-2, AUTH-3
   - depends-on: T06
   - parallel-group: —

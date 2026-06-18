@@ -1,6 +1,8 @@
-// Auth endpoints — AUTH-1
+// Auth endpoints — AUTH-1, AUTH-2, AUTH-3
 // POST /auth/google/callback — verifies Google id-token, upserts user, mints JWT,
-// creates refresh-token row and sets HttpOnly cookie.
+//   creates refresh-token row and sets HttpOnly cookie.
+// POST /auth/refresh          — rotates refresh token, returns new access JWT.
+// POST /auth/signout          — revokes refresh token, clears cookie.
 
 using Microsoft.EntityFrameworkCore;
 using QuizMaker.Api.Auth;
@@ -19,8 +21,16 @@ public static class AuthEndpoints
         app.MapPost("/auth/google/callback", HandleGoogleCallback)
            .AllowAnonymous();
 
+        app.MapPost("/auth/refresh", HandleRefresh)
+           .AllowAnonymous();
+
+        app.MapPost("/auth/signout", HandleSignOut)
+           .AllowAnonymous();
+
         return app;
     }
+
+    // ── POST /auth/google/callback ────────────────────────────────────────────
 
     private static async Task<IResult> HandleGoogleCallback(
         GoogleCallbackRequest request,
@@ -30,6 +40,11 @@ public static class AuthEndpoints
         RefreshTokenService refreshTokenService,
         HttpContext http)
     {
+        // T07 follow-up: guard null/empty idToken before calling verifier
+        // (null threw ArgumentNullException → 500; now correctly 401).
+        if (string.IsNullOrEmpty(request.IdToken))
+            return Results.Unauthorized();
+
         var identity = await verifier.VerifyAsync(request.IdToken);
         if (identity is null)
             return Results.Unauthorized();
@@ -62,16 +77,7 @@ public static class AuthEndpoints
 
         // Issue refresh token row + cookie
         var rawRefreshToken = await refreshTokenService.IssueAsync(user.Id);
-
-        var cookieOptions = new CookieOptions
-        {
-            HttpOnly  = true,
-            Secure    = true,
-            SameSite  = SameSiteMode.Strict,
-            Path      = "/auth",
-            Expires   = DateTimeOffset.UtcNow.AddDays(RefreshTokenDays),
-        };
-        http.Response.Cookies.Append(RefreshTokenCookieName, rawRefreshToken, cookieOptions);
+        SetRefreshCookie(http, rawRefreshToken);
 
         var responseBody = new { accessToken };
 
@@ -80,5 +86,67 @@ public static class AuthEndpoints
             : Results.Ok(responseBody);
     }
 
-    private sealed record GoogleCallbackRequest(string IdToken);
+    // ── POST /auth/refresh ────────────────────────────────────────────────────
+
+    private static async Task<IResult> HandleRefresh(
+        RefreshTokenService refreshTokenService,
+        JwtTokenService jwtService,
+        HttpContext http)
+    {
+        var rawToken = http.Request.Cookies[RefreshTokenCookieName];
+        if (string.IsNullOrEmpty(rawToken))
+            return Results.Unauthorized();
+
+        var row = await refreshTokenService.FindValidAsync(rawToken);
+        if (row is null)
+            return Results.Unauthorized();
+
+        // Rotate: revoke old row, issue new row, set new cookie
+        var newRawToken = await refreshTokenService.RotateAsync(row);
+        SetRefreshCookie(http, newRawToken);
+
+        // Mint new access JWT for the same user
+        var accessToken = jwtService.CreateAccessToken(row.User.Id, row.User.Email);
+
+        return Results.Ok(new { accessToken });
+    }
+
+    // ── POST /auth/signout ────────────────────────────────────────────────────
+
+    private static async Task<IResult> HandleSignOut(
+        RefreshTokenService refreshTokenService,
+        HttpContext http)
+    {
+        var rawToken = http.Request.Cookies[RefreshTokenCookieName];
+        if (!string.IsNullOrEmpty(rawToken))
+            await refreshTokenService.RevokeIfExistsAsync(rawToken);
+
+        // Clear the cookie by appending an expired replacement with the same flags
+        http.Response.Cookies.Append(RefreshTokenCookieName, string.Empty, new CookieOptions
+        {
+            HttpOnly  = true,
+            Secure    = true,
+            SameSite  = SameSiteMode.Strict,
+            Path      = "/auth",
+            Expires   = DateTimeOffset.UnixEpoch,
+        });
+
+        return Results.Ok();
+    }
+
+    // ── Shared helpers ────────────────────────────────────────────────────────
+
+    private static void SetRefreshCookie(HttpContext http, string rawToken)
+    {
+        http.Response.Cookies.Append(RefreshTokenCookieName, rawToken, new CookieOptions
+        {
+            HttpOnly  = true,
+            Secure    = true,
+            SameSite  = SameSiteMode.Strict,
+            Path      = "/auth",
+            Expires   = DateTimeOffset.UtcNow.AddDays(RefreshTokenDays),
+        });
+    }
+
+    private sealed record GoogleCallbackRequest(string? IdToken);
 }

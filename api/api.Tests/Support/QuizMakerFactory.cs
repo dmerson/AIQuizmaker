@@ -215,6 +215,36 @@ public sealed class QuizMakerFactory : WebApplicationFactory<Program>
         return client;
     }
 
+    // ── T07 helpers ───────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Returns true when the refresh-token row matching <paramref name="rawToken"/>
+    /// has a non-null <c>revoked_at</c> value, i.e. the row has been revoked.
+    /// </summary>
+    public bool IsRevoked(string rawToken)
+    {
+        var hash = RefreshTokenService.ComputeSha256(rawToken);
+        using var scope = Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var row = db.RefreshTokens.FirstOrDefault(t => t.TokenHash == hash);
+        return row?.RevokedAt is not null;
+    }
+
+    /// <summary>
+    /// Sends a POST request carrying <paramref name="rawRefreshToken"/> in the
+    /// <c>Cookie</c> header. WebApplicationFactory does not persist cookies
+    /// between calls automatically, so callers must replay the raw token manually.
+    /// </summary>
+    public HttpResponseMessage PostWithRefreshCookie(
+        HttpClient client,
+        string path,
+        string rawRefreshToken)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, path);
+        request.Headers.Add("Cookie", $"refresh_token={rawRefreshToken}");
+        return client.SendAsync(request).GetAwaiter().GetResult();
+    }
+
     // ── Private helpers ────────────────────────────────────────────────────────
 
     /// <summary>
