@@ -195,7 +195,7 @@
     a faked Anthropic adapter and asserts a single transaction produced
     source + concepts + MC questions.
 
-- [ ] **T17** — Coverage gap auto-retry: detect uncovered concepts, one
+- [x] **T17** — Coverage gap auto-retry: detect uncovered concepts, one
       additional Anthropic call for those concepts only
   - story: SRC-4
   - depends-on: T16
