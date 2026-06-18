@@ -140,3 +140,26 @@ Curated by `/document`. Distinct from the `~/.claude` memory system.
 - **Why:** All five were marked "decide in /plan" by SPEC. Picked the
   middle-of-the-band SPEC suggestions to keep the build moving; revisit if
   real use argues for a tweak.
+
+---
+
+## 🔖 Build-loop resume state (read this first after a restart)
+
+### [2026-06-17] /build-loop — PAUSED at T01, pending .NET 10 SDK install
+- **Where we are:** git initialized (branch `main`, commit `653d697` =
+  scaffold + docs + 6 red specs). Working tree clean. No PLAN.md task built
+  yet; all `- [ ]`.
+- **Why paused:** Toolchain check found .NET **9** only (9.0.313); tech.md
+  hard-rule requires .NET **10**. User is installing the .NET 10 SDK and
+  will restart the machine.
+- **Toolchain confirmed present:** Node v24.16.0, npm 11.16.0, Angular CLI
+  21.2.13, EF tools 9.x (will need 10.x with the SDK). psql client absent
+  (fine — Neon is remote, EF connects via Npgsql).
+- **Neon DB string:** stored locally in the gitignored `.env` at repo root
+  (verified ignored via `git check-ignore`). Direct (non-pooled) host. NOT
+  committed. At T04 it moves into `dotnet user-secrets` as
+  `ConnectionStrings:Default` and `.env` can be deleted.
+- **To resume:** open a fresh terminal, run `dotnet --list-sdks`, confirm a
+  `10.x` line, then re-run `/build-loop docs/PLAN.md`. It starts at T01
+  (no DB needed for T01–T03); pause at T04 to load the connection string
+  from `.env` into user-secrets.
