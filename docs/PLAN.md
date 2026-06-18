@@ -75,7 +75,7 @@
     `api/api.Tests/Features/Foundations/MigrationApplies.spec.cs` boots the
     factory against a test DB and asserts the two tables exist.
 
-- [ ] **T05** — JWT issuance + validation middleware; `[Authorize]` works on a
+- [x] **T05** — JWT issuance + validation middleware; `[Authorize]` works on a
       `/whoami` probe endpoint
   - story: AUTH-2, AUTH-4
   - depends-on: T04

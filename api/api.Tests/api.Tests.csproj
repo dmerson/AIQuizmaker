@@ -9,11 +9,14 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
 
-  <!-- Exclude red specs that depend on infrastructure not yet built -->
+  <!-- Exclude red specs that depend on infrastructure not yet built.
+       JwtAuthorization.spec.cs and Support/QuizMakerFactory.cs are compilable
+       and intentionally NOT excluded. -->
   <ItemGroup>
-    <Compile Remove="Features/Auth/**/*.cs" />
-    <Compile Remove="Features/Sources/**/*.cs" />
-    <Compile Remove="Features/Reviews/**/*.cs" />
+    <Compile Remove="Features/Auth/SignInWithGoogle.spec.cs" />
+    <Compile Remove="Features/Sources/CreateSource.spec.cs" />
+    <Compile Remove="Features/Sources/SourceCoverage.spec.cs" />
+    <Compile Remove="Features/Reviews/RecordReview.spec.cs" />
   </ItemGroup>
 
   <ItemGroup>
