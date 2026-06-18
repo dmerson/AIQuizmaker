@@ -174,7 +174,7 @@
     service against a faked Anthropic adapter, asserts ordinal order is
     preserved end to end.
 
-- [ ] **T15** — `QuestionGenerator` (pass 2) MC-only: `ReturnQuestions` tool
+- [x] **T15** — `QuestionGenerator` (pass 2) MC-only: `ReturnQuestions` tool
       restricted to `multiple_choice`, persistence + concept tagging
   - story: SRC-3
   - depends-on: T14
