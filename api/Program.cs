@@ -6,6 +6,8 @@ using Microsoft.IdentityModel.Tokens;
 using QuizMaker.Api.Auth;
 using QuizMaker.Api.Data;
 using QuizMaker.Api.Endpoints;
+using QuizMaker.Api.Endpoints.Generation;
+using QuizMaker.Api.Endpoints.Sources;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -21,6 +23,10 @@ builder.Services.AddSingleton<JwtTokenService>();
 // IGoogleTokenVerifier: real impl reads Google:ClientId from config.
 // Tests replace this with a fake via WebApplicationFactory.ConfigureServices.
 builder.Services.AddSingleton<IGoogleTokenVerifier, GoogleTokenVerifier>();
+
+// IAnthropicClient: real implementation is T13. Tests replace with FakeAnthropic.
+// Registered as a no-op placeholder until T13 provides the real implementation.
+builder.Services.AddSingleton<IAnthropicClient, NoOpAnthropicClient>();
 
 // RefreshTokenService is scoped because it takes AppDbContext.
 builder.Services.AddScoped<RefreshTokenService>();
@@ -63,6 +69,7 @@ app.MapGet("/whoami", (ClaimsPrincipal user) =>
 .RequireAuthorization();
 
 app.MapAuthEndpoints();
+app.MapSourcesEndpoints();
 
 app.Run();
 

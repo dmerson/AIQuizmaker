@@ -21,6 +21,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using QuizMaker.Api.Auth;
 using QuizMaker.Api.Data;
+using QuizMaker.Api.Endpoints.Generation;
 using QuizMaker.Api.Models;
 
 namespace QuizMaker.Api.Tests;
@@ -36,6 +37,14 @@ public sealed class QuizMakerFactory : WebApplicationFactory<Program>
 
     // Shared fake verifier — mutated by WithFakeGoogle before each scenario.
     private readonly FakeGoogleTokenVerifier _fakeVerifier = new();
+
+    // Shared fake Anthropic client — mutated by WithFakeAnthropic before each scenario.
+    private readonly FakeAnthropic _fakeAnthropic = new();
+
+    /// <summary>
+    /// The id of the most recently seeded user (set by the no-arg <see cref="SeedUser()"/>).
+    /// </summary>
+    public int CurrentUserId { get; private set; }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -60,6 +69,9 @@ public sealed class QuizMakerFactory : WebApplicationFactory<Program>
         {
             // Replace the real GoogleTokenVerifier with our fake singleton.
             services.AddSingleton<IGoogleTokenVerifier>(_fakeVerifier);
+
+            // Replace the no-op AnthropicClient with our fake singleton.
+            services.AddSingleton<IAnthropicClient>(_fakeAnthropic);
         });
     }
 
@@ -76,13 +88,20 @@ public sealed class QuizMakerFactory : WebApplicationFactory<Program>
         using var scope = Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
-        // DELETE respects FK constraints: child first, then parent.
+        // DELETE respects FK constraints: deepest children first, then parents.
+        db.Database.ExecuteSqlRaw("DELETE FROM user_questions;");
+        db.Database.ExecuteSqlRaw("DELETE FROM questions;");
+        db.Database.ExecuteSqlRaw("DELETE FROM concepts;");
+        db.Database.ExecuteSqlRaw("DELETE FROM sources;");
         db.Database.ExecuteSqlRaw("DELETE FROM refresh_tokens;");
         db.Database.ExecuteSqlRaw("DELETE FROM users;");
         // Reset serial sequences for predictable ids across runs.
         db.Database.ExecuteSqlRaw(
             "ALTER SEQUENCE users_id_seq RESTART WITH 1;" +
-            "ALTER SEQUENCE refresh_tokens_id_seq RESTART WITH 1;");
+            "ALTER SEQUENCE refresh_tokens_id_seq RESTART WITH 1;" +
+            "ALTER SEQUENCE sources_id_seq RESTART WITH 1;" +
+            "ALTER SEQUENCE concepts_id_seq RESTART WITH 1;" +
+            "ALTER SEQUENCE questions_id_seq RESTART WITH 1;");
     }
 
     // ── Public helpers used by the spec ───────────────────────────────────────
@@ -96,6 +115,41 @@ public sealed class QuizMakerFactory : WebApplicationFactory<Program>
         CleanDb();
         _fakeVerifier.Configure(googleSub, email, displayName);
         return this;
+    }
+
+    /// <summary>
+    /// Cleans the DB, applies <paramref name="settings"/> to the fake Anthropic
+    /// singleton, and returns <c>this</c> for fluent chaining.
+    /// </summary>
+    public QuizMakerFactory WithFakeAnthropic(FakeAnthropic settings)
+    {
+        CleanDb();
+        _fakeAnthropic.Configure(settings);
+        return this;
+    }
+
+    /// <summary>
+    /// Seeds a user with fixed test credentials, stores the resulting id in
+    /// <see cref="CurrentUserId"/>, and returns it.
+    /// </summary>
+    public int SeedUser()
+    {
+        var id = SeedUser(
+            googleSub:   "test-sub-001",
+            email:       "testuser@example.com",
+            displayName: "Test User");
+        CurrentUserId = id;
+        return id;
+    }
+
+    /// <summary>
+    /// Loads a <see cref="Source"/> row by id using a short-lived DI scope.
+    /// </summary>
+    public Source LoadSource(int id)
+    {
+        using var scope = Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        return db.Sources.Single(s => s.Id == id);
     }
 
     /// <summary>
