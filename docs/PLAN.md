@@ -49,7 +49,7 @@
   - wire-acceptance: `git status` shows the two empty project folders and a
     populated `.gitignore`. No code yet, no production path.
 
-- [ ] **T02** — .NET 10 Web API skeleton with `/health` endpoint + xUnit project
+- [x] **T02** — .NET 10 Web API skeleton with `/health` endpoint + xUnit project
   - story: (enabler)
   - depends-on: T01
   - parallel-group: G-skeleton
