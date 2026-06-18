@@ -142,7 +142,7 @@
     `api/api.Tests/Features/Sources/ListAndReadSources.spec.cs` covers MGM-1
     AC1 ordering, MGM-2 AC2 (other-user → 404), and AUTH-4 AC2.
 
-- [ ] **T12** — Angular: paste-and-create page + sources list page
+- [x] **T12** — Angular: paste-and-create page + sources list page
   - story: SRC-1, MGM-1
   - depends-on: T11, T08
   - parallel-group: —
