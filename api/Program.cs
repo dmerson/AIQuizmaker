@@ -24,9 +24,11 @@ builder.Services.AddSingleton<JwtTokenService>();
 // Tests replace this with a fake via WebApplicationFactory.ConfigureServices.
 builder.Services.AddSingleton<IGoogleTokenVerifier, GoogleTokenVerifier>();
 
-// IAnthropicClient: real implementation is T13. Tests replace with FakeAnthropic.
-// Registered as a no-op placeholder until T13 provides the real implementation.
-builder.Services.AddSingleton<IAnthropicClient, NoOpAnthropicClient>();
+// IAnthropicClient: typed HttpClient binding. Tests replace with FakeAnthropic
+// via WebApplicationFactory.ConfigureServices.
+// Set the API key via: dotnet user-secrets set "Anthropic:ApiKey" "sk-ant-..." --project api/
+builder.Services.AddHttpClient<IAnthropicClient, AnthropicHttpClient>()
+    .SetHandlerLifetime(TimeSpan.FromMinutes(5));
 
 // RefreshTokenService is scoped because it takes AppDbContext.
 builder.Services.AddScoped<RefreshTokenService>();

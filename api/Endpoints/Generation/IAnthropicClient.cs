@@ -1,8 +1,19 @@
+using System.Text.Json;
+
 namespace QuizMaker.Api.Endpoints.Generation;
 
-// Minimal interface — real implementation is T13. Stubbed here so the
-// FakeAnthropic test helper can compile without T13.
-public interface IAnthropicClient { }
-
-// No-op production placeholder until T13 supplies the real Anthropic adapter.
-internal sealed class NoOpAnthropicClient : IAnthropicClient { }
+public interface IAnthropicClient
+{
+    /// <summary>
+    /// Calls the Anthropic Messages API with a single required tool.
+    /// Forces the model to call the named tool and returns its input field.
+    /// </summary>
+    Task<JsonElement> CallToolAsync(
+        string model,
+        string systemPrompt,
+        string userMessage,
+        string toolName,
+        string toolDescription,
+        JsonElement inputSchema,
+        CancellationToken ct = default);
+}
