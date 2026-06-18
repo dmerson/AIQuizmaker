@@ -17,6 +17,51 @@ public static class SourcesEndpoints
     {
         app.MapPost("/sources", HandleCreateSource)
            .RequireAuthorization();
+
+        app.MapGet("/sources", HandleListSources)
+           .RequireAuthorization();
+
+        app.MapGet("/sources/{id:int}", HandleGetSource)
+           .RequireAuthorization();
+    }
+
+    private static async Task<IResult> HandleListSources(
+        ClaimsPrincipal user,
+        AppDbContext db)
+    {
+        var sub = user.FindFirstValue(JwtRegisteredClaimNames.Sub)
+               ?? user.FindFirstValue(ClaimTypes.NameIdentifier)
+               ?? throw new InvalidOperationException("JWT has no sub claim.");
+
+        var userId = int.Parse(sub);
+
+        var sources = await db.Sources
+            .Where(s => s.UserId == userId)
+            .OrderByDescending(s => s.CreatedAt)
+            .Select(s => new SourceDto(s.Id, s.UserId, s.Title, s.Body, s.CreatedAt))
+            .ToListAsync();
+
+        return Results.Ok(sources);
+    }
+
+    private static async Task<IResult> HandleGetSource(
+        int id,
+        ClaimsPrincipal user,
+        AppDbContext db)
+    {
+        var sub = user.FindFirstValue(JwtRegisteredClaimNames.Sub)
+               ?? user.FindFirstValue(ClaimTypes.NameIdentifier)
+               ?? throw new InvalidOperationException("JWT has no sub claim.");
+
+        var userId = int.Parse(sub);
+
+        var source = await db.Sources
+            .FirstOrDefaultAsync(s => s.Id == id && s.UserId == userId);
+
+        if (source is null)
+            return Results.NotFound();
+
+        return Results.Ok(new SourceDto(source.Id, source.UserId, source.Title, source.Body, source.CreatedAt));
     }
 
     private static async Task<IResult> HandleCreateSource(
