@@ -224,7 +224,7 @@
     `api/api.Tests/Features/Generation/GenerateMixedQuestions.spec.cs`
     asserts at least one of each kind across a fixture passage.
 
-- [ ] **T20** — Angular: staged progress UI for generation (`extracting
+- [x] **T20** — Angular: staged progress UI for generation (`extracting
       concepts…` → `writing questions…` → done)
   - story: SRC-1, SRC-2, SRC-3
   - depends-on: T16, T12
