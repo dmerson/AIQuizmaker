@@ -12,8 +12,14 @@ using QuizMaker.Api.Endpoints.Sources;
 var builder = WebApplication.CreateBuilder(args);
 
 // ── Database ──────────────────────────────────────────────────────────────────
+// MapEnum registers the PostgreSQL native enum type mappings so Npgsql can
+// serialize QuestionKind and ReviewGrade without casting errors.
 builder.Services.AddDbContext<AppDbContext>(o =>
-    o.UseNpgsql(builder.Configuration.GetConnectionString("Default"))
+    o.UseNpgsql(
+        builder.Configuration.GetConnectionString("Default"),
+        npgsql => npgsql
+            .MapEnum<QuizMaker.Api.Models.QuestionKind>("question_kind")
+            .MapEnum<QuizMaker.Api.Models.ReviewGrade>("review_grade"))
      .UseSnakeCaseNamingConvention());
 
 // ── Auth services ─────────────────────────────────────────────────────────────
@@ -35,6 +41,9 @@ builder.Services.AddScoped<RefreshTokenService>();
 
 // ConceptExtractor is scoped because it takes AppDbContext.
 builder.Services.AddScoped<ConceptExtractor>();
+
+// QuestionGenerator is scoped because it takes AppDbContext.
+builder.Services.AddScoped<QuestionGenerator>();
 
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)

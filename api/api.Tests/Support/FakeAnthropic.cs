@@ -38,6 +38,24 @@ public sealed class FakeAnthropic : IAnthropicClient
     /// <summary>Anthropic must not be called in this scenario.</summary>
     public static FakeAnthropic Unused() => new();
 
+    /// <summary>
+    /// Sets a ReturnQuestions response: MC questions tagged by concept label.
+    /// Composes with <see cref="WithConcepts"/> — call this on the returned instance.
+    /// </summary>
+    public FakeAnthropic AndMcQuestions(
+        params (string conceptLabel, string prompt, string[] choices, int answerIndex)[] questions)
+    {
+        var items = string.Join(",", questions.Select(q =>
+        {
+            var choices = string.Join(",", q.choices.Select(c => JsonSerializer.Serialize(c)));
+            return $"{{\"concept_label\":{JsonSerializer.Serialize(q.conceptLabel)}," +
+                   $"\"kind\":\"multiple_choice\"," +
+                   $"\"prompt\":{JsonSerializer.Serialize(q.prompt)}," +
+                   $"\"body\":{{\"choices\":[{choices}],\"answer_index\":{q.answerIndex}}}}}";
+        }));
+        return WithToolResponse("ReturnQuestions", $"{{\"questions\":[{items}]}}");
+    }
+
     /// <summary>Pushes settings into the shared singleton.</summary>
     public void Configure(FakeAnthropic settings)
     {
