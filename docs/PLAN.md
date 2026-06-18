@@ -184,7 +184,7 @@
     SRC-3 AC1, AC2 (kind in allowed set), AC3 (atomic persistence) through
     the orchestrator.
 
-- [ ] **T16** — Two-pass orchestrator + transactional persistence; wired into
+- [x] **T16** — Two-pass orchestrator + transactional persistence; wired into
       `POST /sources`; response shape adds concepts and questions
   - story: SRC-1, SRC-2, SRC-3
   - depends-on: T15, T10
