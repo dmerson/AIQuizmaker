@@ -131,6 +131,59 @@ public sealed class FakeAnthropic : IAnthropicClient
     }
 
     /// <summary>
+    /// Appends a ReturnQuestions response containing a mix of all three question kinds.
+    /// Each entry in <paramref name="questions"/> is a pre-serialized JSON item string
+    /// (the element of the "questions" array). Use the static helpers
+    /// <see cref="McItem"/>, <see cref="ClozeItem"/>, and <see cref="OpenRecallItem"/>
+    /// to build each item without hand-rolling JSON.
+    /// Composes with <see cref="WithConcepts"/> — call this on the returned instance.
+    /// </summary>
+    public FakeAnthropic AndMixedQuestions(params string[] questionItems)
+    {
+        var items = string.Join(",", questionItems);
+        return WithToolResponse("ReturnQuestions", $"{{\"questions\":[{items}]}}");
+    }
+
+    /// <summary>Builds a multiple_choice item JSON string for use with <see cref="AndMixedQuestions"/>.</summary>
+    public static string McItem(string conceptLabel, string prompt, string[] choices, int answerIndex)
+    {
+        var choicesJson = string.Join(",", choices.Select(c => JsonSerializer.Serialize(c)));
+        return $"{{\"concept_label\":{JsonSerializer.Serialize(conceptLabel)}," +
+               $"\"kind\":\"multiple_choice\"," +
+               $"\"prompt\":{JsonSerializer.Serialize(prompt)}," +
+               $"\"body\":{{\"choices\":[{choicesJson}],\"answer_index\":{answerIndex}}}}}";
+    }
+
+    /// <summary>
+    /// Builds a cloze item JSON string for use with <see cref="AndMixedQuestions"/>.
+    /// <paramref name="segments"/> is an alternating sequence of (isBlank, text) tuples
+    /// where isBlank=true emits {"blank":"text"} and isBlank=false emits {"text":"text"}.
+    /// </summary>
+    public static string ClozeItem(string conceptLabel, string prompt,
+        params (bool isBlank, string text)[] segments)
+    {
+        var segsJson = string.Join(",", segments.Select(s =>
+            s.isBlank
+                ? $"{{\"blank\":{JsonSerializer.Serialize(s.text)}}}"
+                : $"{{\"text\":{JsonSerializer.Serialize(s.text)}}}"));
+        return $"{{\"concept_label\":{JsonSerializer.Serialize(conceptLabel)}," +
+               $"\"kind\":\"cloze\"," +
+               $"\"prompt\":{JsonSerializer.Serialize(prompt)}," +
+               $"\"body\":{{\"segments\":[{segsJson}]}}}}";
+    }
+
+    /// <summary>Builds an open_recall item JSON string for use with <see cref="AndMixedQuestions"/>.</summary>
+    public static string OpenRecallItem(string conceptLabel, string prompt,
+        string expectedAnswer, string gradingNotes)
+    {
+        return $"{{\"concept_label\":{JsonSerializer.Serialize(conceptLabel)}," +
+               $"\"kind\":\"open_recall\"," +
+               $"\"prompt\":{JsonSerializer.Serialize(prompt)}," +
+               $"\"body\":{{\"expected_answer\":{JsonSerializer.Serialize(expectedAnswer)}," +
+               $"\"grading_notes\":{JsonSerializer.Serialize(gradingNotes)}}}}}";
+    }
+
+    /// <summary>
     /// Pushes settings into the shared singleton and links the settings instance's
     /// call-count dictionary to the singleton's, so <see cref="FillGapCallCount"/>
     /// read on the settings instance reflects calls made through the singleton.

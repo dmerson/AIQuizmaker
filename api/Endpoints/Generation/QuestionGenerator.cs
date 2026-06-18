@@ -1,4 +1,4 @@
-// Pass 2 of generation: generate one MC question per concept using
+// Pass 2 of generation: generate one question per concept (mixed kinds) using
 // the ReturnQuestions tool, tag each to its concept, and persist Question rows.
 
 using System.Text.Json;
@@ -9,20 +9,29 @@ using QuizMaker.Api.Models;
 namespace QuizMaker.Api.Endpoints.Generation;
 
 /// <summary>
-/// Pass 2 of generation: writes one multiple-choice question per concept using
-/// the ReturnQuestions tool, tags each to its concept by label, and persists
-/// Question rows. All questions are committed in a single SaveChanges (atomic).
+/// Pass 2 of generation: writes one question per concept (picking the best kind —
+/// multiple_choice, cloze, or open_recall) using the ReturnQuestions tool, tags
+/// each to its concept by label, and persists Question rows. All questions are
+/// committed in a single SaveChanges (atomic).
 /// </summary>
 public sealed class QuestionGenerator
 {
     private const string ToolName = "ReturnQuestions";
     private const string ToolDescription =
-        "Write one multiple-choice question per concept that tests understanding of it.";
+        "Write one question per concept that tests understanding of it. " +
+        "Choose the most effective kind for each concept: " +
+        "multiple_choice for recognition, cloze for fill-in-the-blank recall, " +
+        "open_recall for deep explanation.";
     private const string SystemPrompt =
-        "Write one multiple_choice question per concept that best tests that concept. " +
-        "Cover every concept. Each question has exactly four choices and one correct answer.";
+        "Write one question per concept that best tests that concept. " +
+        "Cover every concept. Choose the kind that best fits each concept: " +
+        "- multiple_choice: provide exactly four choices and one correct answer_index (0-based). " +
+        "- cloze: provide segments as an array where each element is either {\"text\":\"...\"} or {\"blank\":\"...\"} — the blank is the key term to recall. " +
+        "- open_recall: provide expected_answer (the ideal answer) and grading_notes (how to evaluate responses). " +
+        "Use a mix of kinds across concepts.";
 
-    // MC-ONLY: kind enum restricted to a single value so the model cannot pick cloze/open_recall.
+    // Accepts all three question kinds. The body is a generic object (no required
+    // sub-properties) so cloze and open_recall shapes are not rejected by schema validation.
     private static readonly string InputSchemaJson = """
     {
       "type": "object",
@@ -33,16 +42,9 @@ public sealed class QuestionGenerator
             "type": "object",
             "properties": {
               "concept_label": { "type": "string", "description": "Label of the concept this question tests" },
-              "kind":          { "type": "string", "enum": ["multiple_choice"] },
+              "kind":          { "type": "string", "enum": ["multiple_choice", "cloze", "open_recall"] },
               "prompt":        { "type": "string", "description": "The question text" },
-              "body": {
-                "type": "object",
-                "properties": {
-                  "choices":      { "type": "array", "items": { "type": "string" } },
-                  "answer_index": { "type": "integer" }
-                },
-                "required": ["choices", "answer_index"]
-              }
+              "body":          { "type": "object", "description": "Kind-specific body: multiple_choice has choices+answer_index; cloze has segments array; open_recall has expected_answer+grading_notes" }
             },
             "required": ["concept_label", "kind", "prompt", "body"]
           }
@@ -64,10 +66,10 @@ public sealed class QuestionGenerator
     }
 
     /// <summary>
-    /// Generates and persists MC questions for the given source and concepts.
+    /// Generates and persists questions for the given source and concepts.
     /// Each question is tagged to its concept by label. Questions whose
     /// concept_label does not match a known concept are skipped. Questions
-    /// whose kind is not multiple_choice are also skipped (defensive).
+    /// whose kind is not a recognized value are also skipped (defensive).
     /// All persisted in a single SaveChanges (atomic).
     /// </summary>
     public async Task<IReadOnlyList<Question>> GenerateAsync(
@@ -103,10 +105,10 @@ public sealed class QuestionGenerator
             if (!conceptIdByLabel.TryGetValue(label, out var conceptId))
                 continue; // skip questions referencing an unknown concept
 
-            // MC-only: read and validate kind so persisted Kind reflects the response.
+            // Map the kind string to the enum. Skip genuinely unknown kinds (defensive).
             var kindStr = item.GetProperty("kind").GetString();
-            if (kindStr != "multiple_choice")
-                continue; // defensive: skip anything not MC in the MC-only pass
+            if (!TryParseKind(kindStr, out var kind))
+                continue;
 
             var body = item.GetProperty("body");
 
@@ -114,14 +116,30 @@ public sealed class QuestionGenerator
             {
                 SourceId  = source.Id,
                 ConceptId = conceptId,
-                Kind      = QuestionKind.MultipleChoice,
+                Kind      = kind,
                 Prompt    = item.GetProperty("prompt").GetString() ?? "",
-                Body      = body.GetRawText(), // persist MC body JSON verbatim
+                Body      = body.GetRawText(), // persist body JSON verbatim regardless of kind
             });
         }
 
         _db.Questions.AddRange(questions);
         await _db.SaveChangesAsync(ct); // atomic: all questions in one transaction
         return questions;
+    }
+
+    /// <summary>
+    /// Maps a kind string from the tool response to <see cref="QuestionKind"/>.
+    /// Returns false for genuinely unknown strings so the caller can skip them defensively.
+    /// </summary>
+    private static bool TryParseKind(string? kindStr, out QuestionKind kind)
+    {
+        kind = kindStr switch
+        {
+            "multiple_choice" => QuestionKind.MultipleChoice,
+            "cloze"           => QuestionKind.Cloze,
+            "open_recall"     => QuestionKind.OpenRecall,
+            _                 => default,
+        };
+        return kindStr is "multiple_choice" or "cloze" or "open_recall";
     }
 }
