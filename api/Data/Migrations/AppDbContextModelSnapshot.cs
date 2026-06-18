@@ -20,7 +20,94 @@ namespace QuizMaker.Api.Data.Migrations
                 .HasAnnotation("ProductVersion", "10.0.9")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
+            NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "question_kind", new[] { "multiple_choice", "cloze", "open_recall" });
+            NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "review_grade", new[] { "again", "hard", "good", "easy" });
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
+
+            modelBuilder.Entity("QuizMaker.Api.Models.Concept", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseSerialColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("label");
+
+                    b.Property<int>("Ordinal")
+                        .HasColumnType("integer")
+                        .HasColumnName("ordinal");
+
+                    b.Property<int>("SourceId")
+                        .HasColumnType("integer")
+                        .HasColumnName("source_id");
+
+                    b.Property<string>("Summary")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("summary");
+
+                    b.HasKey("Id")
+                        .HasName("pk_concepts");
+
+                    b.HasIndex("SourceId")
+                        .HasDatabaseName("concepts_source_id_idx");
+
+                    b.ToTable("concepts", (string)null);
+                });
+
+            modelBuilder.Entity("QuizMaker.Api.Models.Question", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseSerialColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("body");
+
+                    b.Property<int>("ConceptId")
+                        .HasColumnType("integer")
+                        .HasColumnName("concept_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("question_kind")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Prompt")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("prompt");
+
+                    b.Property<int>("SourceId")
+                        .HasColumnType("integer")
+                        .HasColumnName("source_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_questions");
+
+                    b.HasIndex("ConceptId")
+                        .HasDatabaseName("questions_concept_id_idx");
+
+                    b.HasIndex("SourceId")
+                        .HasDatabaseName("questions_source_id_idx");
+
+                    b.ToTable("questions", (string)null);
+                });
 
             modelBuilder.Entity("QuizMaker.Api.Models.RefreshToken", b =>
                 {
@@ -67,6 +154,51 @@ namespace QuizMaker.Api.Data.Migrations
                     b.ToTable("refresh_tokens", (string)null);
                 });
 
+            modelBuilder.Entity("QuizMaker.Api.Models.Source", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseSerialColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("body");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<string>("Generation")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("generation")
+                        .HasDefaultValueSql("'{}'::jsonb");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("title");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("integer")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_sources");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("sources_user_id_idx");
+
+                    b.ToTable("sources", (string)null);
+                });
+
             modelBuilder.Entity("QuizMaker.Api.Models.User", b =>
                 {
                     b.Property<int>("Id")
@@ -111,6 +243,98 @@ namespace QuizMaker.Api.Data.Migrations
                     b.ToTable("users", (string)null);
                 });
 
+            modelBuilder.Entity("QuizMaker.Api.Models.UserQuestion", b =>
+                {
+                    b.Property<int>("UserId")
+                        .HasColumnType("integer")
+                        .HasColumnName("user_id");
+
+                    b.Property<int>("QuestionId")
+                        .HasColumnType("integer")
+                        .HasColumnName("question_id");
+
+                    b.Property<float>("EaseFactor")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("real")
+                        .HasDefaultValue(2.5f)
+                        .HasColumnName("ease_factor");
+
+                    b.Property<int>("IntervalDays")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("interval_days");
+
+                    b.Property<int>("Lapses")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("lapses");
+
+                    b.Property<DateTime?>("LastReviewedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("last_reviewed_at");
+
+                    b.Property<DateTime>("NextReviewAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("next_review_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<int>("Repetitions")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("repetitions");
+
+                    b.HasKey("UserId", "QuestionId")
+                        .HasName("pk_user_questions");
+
+                    b.HasIndex("QuestionId")
+                        .HasDatabaseName("ix_user_questions_question_id");
+
+                    b.HasIndex("UserId", "NextReviewAt")
+                        .HasDatabaseName("user_questions_due_idx");
+
+                    b.ToTable("user_questions", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_user_questions_ease_factor", "ease_factor >= 1.3");
+                        });
+                });
+
+            modelBuilder.Entity("QuizMaker.Api.Models.Concept", b =>
+                {
+                    b.HasOne("QuizMaker.Api.Models.Source", "Source")
+                        .WithMany("Concepts")
+                        .HasForeignKey("SourceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_concepts_sources_source_id");
+
+                    b.Navigation("Source");
+                });
+
+            modelBuilder.Entity("QuizMaker.Api.Models.Question", b =>
+                {
+                    b.HasOne("QuizMaker.Api.Models.Concept", "Concept")
+                        .WithMany("Questions")
+                        .HasForeignKey("ConceptId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_questions_concepts_concept_id");
+
+                    b.HasOne("QuizMaker.Api.Models.Source", "Source")
+                        .WithMany("Questions")
+                        .HasForeignKey("SourceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_questions_sources_source_id");
+
+                    b.Navigation("Concept");
+
+                    b.Navigation("Source");
+                });
+
             modelBuilder.Entity("QuizMaker.Api.Models.RefreshToken", b =>
                 {
                     b.HasOne("QuizMaker.Api.Models.User", "User")
@@ -123,9 +347,63 @@ namespace QuizMaker.Api.Data.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("QuizMaker.Api.Models.Source", b =>
+                {
+                    b.HasOne("QuizMaker.Api.Models.User", "User")
+                        .WithMany("Sources")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_sources_users_user_id");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("QuizMaker.Api.Models.UserQuestion", b =>
+                {
+                    b.HasOne("QuizMaker.Api.Models.Question", "Question")
+                        .WithMany("UserQuestions")
+                        .HasForeignKey("QuestionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_user_questions_questions_question_id");
+
+                    b.HasOne("QuizMaker.Api.Models.User", "User")
+                        .WithMany("UserQuestions")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_user_questions_users_user_id");
+
+                    b.Navigation("Question");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("QuizMaker.Api.Models.Concept", b =>
+                {
+                    b.Navigation("Questions");
+                });
+
+            modelBuilder.Entity("QuizMaker.Api.Models.Question", b =>
+                {
+                    b.Navigation("UserQuestions");
+                });
+
+            modelBuilder.Entity("QuizMaker.Api.Models.Source", b =>
+                {
+                    b.Navigation("Concepts");
+
+                    b.Navigation("Questions");
+                });
+
             modelBuilder.Entity("QuizMaker.Api.Models.User", b =>
                 {
                     b.Navigation("RefreshTokens");
+
+                    b.Navigation("Sources");
+
+                    b.Navigation("UserQuestions");
                 });
 #pragma warning restore 612, 618
         }

@@ -11,4 +11,6 @@ public sealed class User
     public DateTime CreatedAt { get; set; }
 
     public ICollection<RefreshToken> RefreshTokens { get; set; } = [];
+    public ICollection<Source> Sources { get; set; } = [];
+    public ICollection<UserQuestion> UserQuestions { get; set; } = [];
 }
