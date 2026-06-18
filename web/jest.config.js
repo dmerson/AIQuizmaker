@@ -7,7 +7,6 @@ const config = {
   testPathIgnorePatterns: [
     '/node_modules/',
     '<rootDir>/src/app/features/reviews/cards/mc-card.spec.ts',
-    '<rootDir>/src/app/features/sources/create-source.spec.ts',
   ],
   testEnvironment: 'jsdom',
   transform: {
