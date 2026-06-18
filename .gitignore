@@ -1,0 +1,42 @@
+# 🚫 .gitignore — QuizMaker (.NET 10 API + Angular web)
+
+# --- Claude Code: keep .claude/ but ignore local overrides ---
+.claude/settings.local.json
+.claude/.DS_Store
+.claude/**/.DS_Store
+.claude/memory/
+.claude/private/
+
+# --- Env / secrets (NEVER commit) ---
+.env
+.env.*
+!.env.example
+appsettings.*.Local.json
+*.user
+
+# --- .NET (api/) ---
+bin/
+obj/
+out/
+[Dd]ebug/
+[Rr]elease/
+*.dll
+*.pdb
+*.exe
+.vs/
+
+# --- Node / Angular (web/) ---
+node_modules/
+dist/
+.angular/
+*.tsbuildinfo
+coverage/
+
+# --- OS noise ---
+.DS_Store
+Thumbs.db
+
+# --- Editor noise ---
+.vscode/
+.idea/
+*.swp
