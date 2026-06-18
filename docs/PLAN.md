@@ -57,7 +57,7 @@
     spec hitting `GET /health` and getting `200`. The spec file is
     `api/api.Tests/Features/Foundations/Health.spec.cs` — provided in this plan.
 
-- [ ] **T03** — Angular skeleton with Jest test runner + an empty shell route
+- [x] **T03** — Angular skeleton with Jest test runner + an empty shell route
   - story: (enabler)
   - depends-on: T01
   - parallel-group: G-skeleton
