@@ -205,7 +205,7 @@
     covers SRC-4 AC1 (retry fires exactly once) and AC2 (`uncovered_concepts`
     surfaced after a stubborn gap).
 
-- [ ] **T18** — AI failure handling: `ai_unavailable` (502) on transport/5xx,
+- [x] **T18** — AI failure handling: `ai_unavailable` (502) on transport/5xx,
       `ai_invalid_response` (502) after one schema retry
   - story: SRC-5, CC-1
   - depends-on: T17
