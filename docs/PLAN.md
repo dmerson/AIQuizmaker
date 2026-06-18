@@ -42,7 +42,7 @@
 
 ## Phase 0 — Foundations
 
-- [ ] **T01** — Monorepo skeleton (`api/`, `web/`, root `.gitignore`)
+- [x] **T01** — Monorepo skeleton (`api/`, `web/`, root `.gitignore`)
   - story: (enabler)
   - depends-on: —
   - parallel-group: —
