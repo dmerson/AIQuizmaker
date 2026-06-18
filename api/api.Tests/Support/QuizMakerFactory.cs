@@ -143,6 +143,19 @@ public sealed class QuizMakerFactory : WebApplicationFactory<Program>
     }
 
     /// <summary>
+    /// Inserts a <see cref="Source"/> row directly (bypassing the endpoint) and returns its id.
+    /// </summary>
+    public int SeedSource(int userId, string title, string body)
+    {
+        using var scope = Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var source = new Source { UserId = userId, Title = title, Body = body, Generation = "{}" };
+        db.Sources.Add(source);
+        db.SaveChanges();
+        return source.Id;
+    }
+
+    /// <summary>
     /// Loads a <see cref="Source"/> row by id using a short-lived DI scope.
     /// </summary>
     public Source LoadSource(int id)

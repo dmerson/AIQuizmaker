@@ -33,6 +33,9 @@ builder.Services.AddHttpClient<IAnthropicClient, AnthropicHttpClient>()
 // RefreshTokenService is scoped because it takes AppDbContext.
 builder.Services.AddScoped<RefreshTokenService>();
 
+// ConceptExtractor is scoped because it takes AppDbContext.
+builder.Services.AddScoped<ConceptExtractor>();
+
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer();

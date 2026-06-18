@@ -7,40 +7,43 @@ using QuizMaker.Api.Endpoints.Generation;
 namespace QuizMaker.Api.Tests;
 
 /// <summary>
-/// Returns canned responses for Anthropic API calls regardless of input.
+/// Returns canned responses for Anthropic API calls, keyed by tool name.
 /// Mutated by <see cref="QuizMakerFactory.WithFakeAnthropic"/> before each
 /// test scenario.
 /// </summary>
 public sealed class FakeAnthropic : IAnthropicClient
 {
-    private Func<Task<JsonElement>>? _responseFactory;
+    // Keyed by tool name → canned tool-input JSON the model "returns".
+    private readonly Dictionary<string, string> _responsesByTool = new();
 
-    /// <summary>
-    /// Configures the fake to simulate one concept + one MC question scenario.
-    /// </summary>
-    public static FakeAnthropic OneConceptOneMcQuestion()
+    /// <summary>Sets the canned tool-input JSON for a given tool name. Fluent.</summary>
+    public FakeAnthropic WithToolResponse(string toolName, string inputJson)
     {
-        var fake = new FakeAnthropic();
-        // Returns a canned concepts-like response — shape doesn't matter for T10's tests.
-        fake._responseFactory = () => Task.FromResult(
-            JsonDocument.Parse(
-                "{\"concepts\":[{\"label\":\"Photosynthesis\",\"summary\":\"Plants convert light to energy.\",\"ordinal\":1}]}")
-            .RootElement.Clone());
-        return fake;
+        _responsesByTool[toolName] = inputJson;
+        return this;
     }
 
-    /// <summary>
-    /// Configures the fake for scenarios where Anthropic must not be called.
-    /// </summary>
+    /// <summary>Configures a concepts response for ReturnConcepts (ordinal order = array order).</summary>
+    public static FakeAnthropic WithConcepts(params (string label, string summary)[] concepts)
+    {
+        var items = string.Join(",", concepts.Select(c =>
+            $"{{\"label\":{JsonSerializer.Serialize(c.label)},\"summary\":{JsonSerializer.Serialize(c.summary)}}}"));
+        return new FakeAnthropic().WithToolResponse("ReturnConcepts", $"{{\"concepts\":[{items}]}}");
+    }
+
+    /// <summary>Back-compat: one concept + one MC question scenario (T10 CreateSource spec).</summary>
+    public static FakeAnthropic OneConceptOneMcQuestion()
+        => WithConcepts(("Photosynthesis", "Plants convert light to energy."));
+
+    /// <summary>Anthropic must not be called in this scenario.</summary>
     public static FakeAnthropic Unused() => new();
 
-    /// <summary>
-    /// Called by <see cref="QuizMakerFactory.WithFakeAnthropic"/> to push
-    /// settings into the shared singleton.
-    /// </summary>
+    /// <summary>Pushes settings into the shared singleton.</summary>
     public void Configure(FakeAnthropic settings)
     {
-        _responseFactory = settings._responseFactory;
+        _responsesByTool.Clear();
+        foreach (var kv in settings._responsesByTool)
+            _responsesByTool[kv.Key] = kv.Value;
     }
 
     public Task<JsonElement> CallToolAsync(
@@ -52,9 +55,10 @@ public sealed class FakeAnthropic : IAnthropicClient
         JsonElement inputSchema,
         CancellationToken ct = default)
     {
-        if (_responseFactory is null)
+        if (!_responsesByTool.TryGetValue(toolName, out var json))
             throw new InvalidOperationException(
-                "FakeAnthropic not configured — call Configure() first.");
-        return _responseFactory();
+                $"FakeAnthropic has no configured response for tool '{toolName}'.");
+        using var doc = JsonDocument.Parse(json);
+        return Task.FromResult(doc.RootElement.Clone());
     }
 }
