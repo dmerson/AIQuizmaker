@@ -145,21 +145,32 @@ Curated by `/document`. Distinct from the `~/.claude` memory system.
 
 ## 🔖 Build-loop resume state (read this first after a restart)
 
-### [2026-06-17] /build-loop — PAUSED at T01, pending .NET 10 SDK install
-- **Where we are:** git initialized (branch `main`, commit `653d697` =
-  scaffold + docs + 6 red specs). Working tree clean. No PLAN.md task built
-  yet; all `- [ ]`.
-- **Why paused:** Toolchain check found .NET **9** only (9.0.313); tech.md
-  hard-rule requires .NET **10**. User is installing the .NET 10 SDK and
-  will restart the machine.
-- **Toolchain confirmed present:** Node v24.16.0, npm 11.16.0, Angular CLI
-  21.2.13, EF tools 9.x (will need 10.x with the SDK). psql client absent
-  (fine — Neon is remote, EF connects via Npgsql).
-- **Neon DB string:** stored locally in the gitignored `.env` at repo root
-  (verified ignored via `git check-ignore`). Direct (non-pooled) host. NOT
-  committed. At T04 it moves into `dotnet user-secrets` as
-  `ConnectionStrings:Default` and `.env` can be deleted.
-- **To resume:** open a fresh terminal, run `dotnet --list-sdks`, confirm a
-  `10.x` line, then re-run `/build-loop docs/PLAN.md`. It starts at T01
-  (no DB needed for T01–T03); pause at T04 to load the connection string
-  from `.env` into user-secrets.
+### [2026-06-18] /build-loop — Phase 0 complete (T01–T05); next is T06
+- **Where we are:** .NET 10 SDK (10.0.301) installed; EF tools upgraded to
+  10.0.9. Phase 0 (Foundations) done and committed task-by-task: T01
+  skeleton, T02 API + /health + xUnit, T03 Angular + Jest, T04 EF Core +
+  Npgsql + InitialAuthTables migration (applied to Neon), T05 JWT + /whoami.
+  Working tree clean. PLAN.md T01–T05 are `- [x]`.
+- **Secrets now in `dotnet user-secrets`** for `api/api.csproj` (NOT in repo):
+  `ConnectionStrings:Default` (Neon direct host), `Jwt:Key`, `Jwt:Issuer`
+  (`quizmaker`), `Jwt:Audience` (`quizmaker-spa`), `Jwt:AccessTokenMinutes`
+  (`15`). The gitignored root `.env` still holds the Neon string as a backup;
+  safe to delete.
+- **Test infra:** `api/api.Tests/Support/QuizMakerFactory.cs` is the shared
+  WebApplicationFactory harness, built minimal in T05 (fixed test Jwt config +
+  `CreateAuthenticatedClient`). It grows each task: T06 adds fake-Google +
+  real-test-DB seeding (CountUsers/SeedUser/LatestUser/ReadAccessJwt/
+  ReadRefreshCookie/ReadUserIdFromJwt), later tasks add fake-Anthropic +
+  LoadSource etc. The 4 remaining red specs are excluded **file-by-file** in
+  `api.Tests.csproj` (`SignInWithGoogle`, `CreateSource`, `SourceCoverage`,
+  `RecordReview`); each task deletes its line as it implements the infra.
+- **Loop mechanics in use:** builder(sonnet) → reviewer(opus) → live-binary
+  smoke → commit (one per task) → check the PLAN.md box. .NET gotcha: one
+  non-compiling spec breaks the whole test assembly, hence the per-file
+  `Compile Remove` exclusions.
+- **T06 note:** Google OAuth handshake is tested with a FAKE Google adapter
+  injected at the composition boundary (no real Google creds needed for
+  specs/smoke). Real Google client id/secret would only be needed for a true
+  browser sign-in, which can't be automated here.
+- **To resume:** `dotnet --list-sdks` shows 10.x; re-run
+  `/build-loop docs/PLAN.md`; it continues at T06.
