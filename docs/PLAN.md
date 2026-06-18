@@ -236,7 +236,7 @@
 
 ## Phase 4 — Review (SM-2)
 
-- [ ] **T21** — Migration: `record_review` plpgsql function (4-grade SM-2)
+- [x] **T21** — Migration: `record_review` plpgsql function (4-grade SM-2)
   - story: REV-2
   - depends-on: T09
   - parallel-group: G-data
