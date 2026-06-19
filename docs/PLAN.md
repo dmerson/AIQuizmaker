@@ -255,7 +255,7 @@
     `api/api.Tests/Features/Reviews/DueQuestions.spec.cs` covers REV-1 AC1
     (ordering + cap) and AC2 (new question due immediately).
 
-- [ ] **T23** — `POST /reviews/answer` endpoint calls `record_review`; rejects
+- [x] **T23** — `POST /reviews/answer` endpoint calls `record_review`; rejects
       another-user question with 404
   - story: REV-2, AUTH-4
   - depends-on: T22
