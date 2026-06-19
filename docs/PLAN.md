@@ -321,7 +321,7 @@
     `api/api.Tests/Features/Sources/CoverageMap.spec.cs` asserts the array
     is empty when every concept has a question and non-empty otherwise.
 
-- [ ] **T30** — Angular: source detail page renders concepts and ✓/✗ coverage
+- [x] **T30** — Angular: source detail page renders concepts and ✓/✗ coverage
       map
   - story: MGM-2
   - depends-on: T29, T20
