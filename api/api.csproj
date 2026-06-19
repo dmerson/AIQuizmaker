@@ -7,12 +7,15 @@
     <RootNamespace>QuizMaker.Api</RootNamespace>
     <AssemblyName>QuizMaker.Api</AssemblyName>
     <UserSecretsId>1360d13f-9d4e-4b3b-a8ef-75342fcb9876</UserSecretsId>
+    <!-- The test project lives at api/api.Tests, nested inside this Web SDK
+         project. Without this, the Web SDK's default globs (Compile AND the
+         broad Content glob) sweep up api.Tests/bin/** and api.Tests/obj/**
+         as content, which then get copied — transitively into the test
+         project's own output — recursively deepening api.Tests/bin/.../bin/...
+         on every build until the StaticWebAssets cache corrupts. Excluding
+         the whole subtree from every default item glob is the clean fix. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);api.Tests/**</DefaultItemExcludes>
   </PropertyGroup>
-
-  <!-- Exclude the test project subtree from the web project's glob -->
-  <ItemGroup>
-    <Compile Remove="api.Tests/**/*.cs" />
-  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="EFCore.NamingConventions" Version="10.0.1" />
     <PackageReference Include="Google.Apis.Auth" Version="1.75.0" />
