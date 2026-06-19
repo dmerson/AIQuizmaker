@@ -29,7 +29,26 @@ builder.Services.AddSingleton<JwtTokenService>();
 
 // IGoogleTokenVerifier: real impl reads Google:ClientId from config.
 // Tests replace this with a fake via WebApplicationFactory.ConfigureServices.
-builder.Services.AddSingleton<IGoogleTokenVerifier, GoogleTokenVerifier>();
+// A config-gated stub (Auth:StubGoogleVerifier=true) lets the local end-to-end
+// demo (scripts/demo.ps1) sign in without real Google OAuth. Default is the real
+// verifier. The stub is gated on BOTH the flag AND the Development environment,
+// so setting the flag in Production is ignored — it can never weaken prod auth.
+if (builder.Configuration.GetValue<bool>("Auth:StubGoogleVerifier")
+    && builder.Environment.IsDevelopment())
+{
+    var stubSub   = builder.Configuration["Auth:StubGoogleSub"]   ?? "demo-sub-001";
+    var stubEmail = builder.Configuration["Auth:StubGoogleEmail"] ?? "demo@example.com";
+    var stubName  = builder.Configuration["Auth:StubGoogleName"]  ?? "Demo User";
+    builder.Services.AddSingleton<IGoogleTokenVerifier>(
+        new StubGoogleTokenVerifier(stubSub, stubEmail, stubName));
+    Console.WriteLine(
+        "[WARN] Auth:StubGoogleVerifier is ON — Google sign-in is STUBBED (demo/dev only). " +
+        "Do not use this configuration in production.");
+}
+else
+{
+    builder.Services.AddSingleton<IGoogleTokenVerifier, GoogleTokenVerifier>();
+}
 
 // IAnthropicClient: typed HttpClient binding. Tests replace with FakeAnthropic
 // via WebApplicationFactory.ConfigureServices.
