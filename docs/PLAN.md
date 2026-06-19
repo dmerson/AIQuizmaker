@@ -246,7 +246,7 @@
     in production, covering REV-2 AC1 (again), AC2 (good from 0), AC3
     (multiply by ease), AC4 (`next_review_at`).
 
-- [ ] **T22** — `GET /reviews/due` endpoint (default cap 20, oldest-due first,
+- [x] **T22** — `GET /reviews/due` endpoint (default cap 20, oldest-due first,
       owned-by-me)
   - story: REV-1, AUTH-4
   - depends-on: T21, T16
