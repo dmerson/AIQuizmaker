@@ -341,7 +341,7 @@
     MGM-3 AC1 (no regeneration) and MGM-4 AC1 (full cascade including
     `user_questions`).
 
-- [ ] **T32** — `PATCH /questions/{id}` + `DELETE /questions/{id}` (review
+- [x] **T32** — `PATCH /questions/{id}` + `DELETE /questions/{id}` (review
       state cleaned up)
   - story: MGM-5, MGM-6
   - depends-on: T11, T21
