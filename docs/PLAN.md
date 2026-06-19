@@ -265,7 +265,7 @@
     endpoint returns the row from `record_review` and covers REV-2 AC5
     (other-user → 404, no row mutated).
 
-- [ ] **T24** — Angular: review session loop (fetch due, present cards, capture
+- [x] **T24** — Angular: review session loop (fetch due, present cards, capture
       grade, advance)
   - story: REV-1, REV-2
   - depends-on: T23, T20
