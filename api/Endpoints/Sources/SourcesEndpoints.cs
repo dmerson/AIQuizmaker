@@ -26,6 +26,12 @@ public static class SourcesEndpoints
 
         app.MapGet("/sources/{id:int}", HandleGetSource)
            .RequireAuthorization();
+
+        app.MapPatch("/sources/{id:int}", HandlePatchSource)
+           .RequireAuthorization();
+
+        app.MapDelete("/sources/{id:int}", HandleDeleteSource)
+           .RequireAuthorization();
     }
 
     private static async Task<IResult> HandleListSources(
@@ -147,6 +153,79 @@ public static class SourcesEndpoints
             uncoveredConcepts));
     }
 
+    // MGM-3 — PATCH /sources/{id}: update title/body on the caller's own source.
+    // No regeneration runs; concepts and questions are left untouched.
+    private static async Task<IResult> HandlePatchSource(
+        int id,
+        PatchSourceRequest request,
+        ClaimsPrincipal user,
+        AppDbContext db)
+    {
+        // Validate body if it is being changed (mirrors HandleCreateSource).
+        if (request.Body is not null)
+        {
+            if (request.Body.Length > MaxTextLength)
+                return Results.Json(
+                    new { code = "text_too_long", message = $"Text exceeds {MaxTextLength} characters." },
+                    statusCode: 413);
+
+            if (string.IsNullOrWhiteSpace(request.Body))
+                return Results.Json(
+                    new { code = "text_required", message = "Text is required." },
+                    statusCode: 400);
+        }
+
+        var sub = user.FindFirstValue(JwtRegisteredClaimNames.Sub)
+               ?? user.FindFirstValue(ClaimTypes.NameIdentifier)
+               ?? throw new InvalidOperationException("JWT has no sub claim.");
+
+        var userId = int.Parse(sub);
+
+        var source = await db.Sources
+            .FirstOrDefaultAsync(s => s.Id == id && s.UserId == userId);
+
+        if (source is null)
+            return Results.NotFound();
+
+        // Apply only the fields that were supplied. No AI regeneration.
+        if (request.Title is not null)
+            source.Title = request.Title.Trim();
+        if (request.Body is not null)
+            source.Body = request.Body.Trim();
+
+        await db.SaveChangesAsync();
+
+        return Results.Ok(new
+        {
+            source.Id,
+            source.UserId,
+            source.Title,
+            source.Body,
+            source.CreatedAt,
+        });
+    }
+
+    // MGM-4 — DELETE /sources/{id}: ownership-scoped delete. A non-owner matches
+    // 0 rows (→ 404) and no row is ever touched. ON DELETE CASCADE removes the
+    // source's concepts, questions, and any user_questions rows for those questions.
+    private static async Task<IResult> HandleDeleteSource(
+        int id,
+        ClaimsPrincipal user,
+        AppDbContext db)
+    {
+        var sub = user.FindFirstValue(JwtRegisteredClaimNames.Sub)
+               ?? user.FindFirstValue(ClaimTypes.NameIdentifier)
+               ?? throw new InvalidOperationException("JWT has no sub claim.");
+
+        var userId = int.Parse(sub);
+
+        var affected = await db.Sources
+            .Where(s => s.Id == id && s.UserId == userId)
+            .ExecuteDeleteAsync();
+
+        return affected == 0 ? Results.NotFound() : Results.NoContent();
+    }
+
     private static async Task<IResult> HandleCreateSource(
         CreateSourceRequest request,
         ClaimsPrincipal user,
@@ -261,4 +340,6 @@ public static class SourcesEndpoints
     };
 
     private sealed record CreateSourceRequest(string? Text);
+
+    private sealed record PatchSourceRequest(string? Title, string? Body);
 }

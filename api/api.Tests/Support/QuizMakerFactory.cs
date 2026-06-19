@@ -191,6 +191,16 @@ public sealed class QuizMakerFactory : WebApplicationFactory<Program>
     }
 
     /// <summary>
+    /// Returns the source id that owns the given question id.
+    /// </summary>
+    public int SourceIdOfQuestion(int questionId)
+    {
+        using var scope = Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        return db.Questions.Where(q => q.Id == questionId).Select(q => q.SourceId).Single();
+    }
+
+    /// <summary>
     /// Loads all <see cref="Question"/> rows for the given source id.
     /// </summary>
     public IReadOnlyList<Question> LoadQuestions(int sourceId)
