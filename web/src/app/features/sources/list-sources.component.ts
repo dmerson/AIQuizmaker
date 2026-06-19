@@ -7,6 +7,9 @@ interface SourceSummary {
   id: number;
   title: string;
   createdAt: string;
+  questionCount: number;
+  conceptCount: number;
+  uncoveredConceptCount: number;
 }
 
 @Component({
@@ -16,14 +19,26 @@ interface SourceSummary {
   template: `
     <section>
       <h1>Your Sources</h1>
-      <a routerLink="/sources/new">Paste new text</a>
-      @for (source of sources; track source.id) {
-        <div>
-          <span>{{ source.title }}</span>
-        </div>
-      }
+      <nav>
+        <a routerLink="/sources/new">+ Paste new text</a>
+        <span> &nbsp;|&nbsp; </span>
+        <a routerLink="/reviews">Review due cards →</a>
+      </nav>
+      <ul>
+        @for (source of sources; track source.id) {
+          <li>
+            <a [routerLink]="['/sources', source.id]">{{ source.title }}</a>
+            <small>
+              — {{ source.questionCount }} question(s),
+              {{ source.conceptCount }} concept(s)@if (source.uncoveredConceptCount > 0) {
+                , <strong>{{ source.uncoveredConceptCount }} uncovered</strong>
+              }
+            </small>
+          </li>
+        }
+      </ul>
       @if (sources.length === 0 && !loading) {
-        <p>No sources yet.</p>
+        <p>No sources yet. <a routerLink="/sources/new">Paste some text</a> to get started.</p>
       }
     </section>
   `,

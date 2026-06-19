@@ -1,0 +1,9 @@
+{
+  "//": "Dev proxy: ng serve (localhost:4200) forwards /api/* to the local API and strips the /api prefix (the API serves /sources, /auth/*, /reviews/* with no prefix). Mirrors the production Vercel rewrite. Start the API on port 5223 (scripts/dev.ps1 or launchSettings).",
+  "/api": {
+    "target": "http://localhost:5223",
+    "secure": false,
+    "changeOrigin": true,
+    "pathRewrite": { "^/api": "" }
+  }
+}

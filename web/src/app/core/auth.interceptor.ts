@@ -11,18 +11,38 @@ import { API_BASE_URL } from './api-config';
 import { AuthService } from '../features/auth/auth.service';
 
 /**
- * Returns true only when the request targets the exact same origin as baseUrl.
- * Prefix matching (startsWith) is unsafe: "http://localhost:5000.evil.com"
- * and "http://localhost:50000" both start with "http://localhost:5000" and
- * would receive the Bearer token and the HttpOnly refresh cookie.
- * Origin comparison via URL parsing is immune to both attacks.
+ * Returns true only when the request targets the API.
+ *
+ * Absolute baseUrl (e.g. "http://localhost:5000"): match by ORIGIN. Prefix
+ * matching (startsWith) is unsafe — "http://localhost:5000.evil.com" and
+ * "http://localhost:50000" both start with "http://localhost:5000" and would
+ * receive the Bearer token and the HttpOnly refresh cookie. Origin comparison
+ * via URL parsing is immune to both attacks.
+ *
+ * Relative baseUrl (e.g. "/api"): the SPA and API share one origin via the dev
+ * proxy / prod rewrite, so match relative paths under baseUrl. A relative
+ * "/api/..." URL is same-origin by construction; any absolute URL (cross-origin
+ * look-alike) does not start with "/" and is rejected, so the token/cookie never
+ * leak off-origin.
  */
 function isApiRequest(url: string, baseUrl: string): boolean {
+  let base: URL | null = null;
   try {
-    return new URL(url).origin === new URL(baseUrl).origin;
+    base = new URL(baseUrl);
   } catch {
-    return false;
+    base = null; // baseUrl is relative (e.g. "/api")
   }
+
+  if (base) {
+    try {
+      return new URL(url).origin === base.origin;
+    } catch {
+      return false; // relative request url against an absolute base → not matched
+    }
+  }
+
+  const prefix = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
+  return url.startsWith(prefix);
 }
 
 /**
