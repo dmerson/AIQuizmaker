@@ -350,7 +350,7 @@
     `api/api.Tests/Features/Questions/EditAndDeleteQuestion.spec.cs` covers
     MGM-5 AC1 (kind-validated body) and MGM-6 AC1 (`user_questions` removed).
 
-- [ ] **T33** — Angular: edit/delete affordances on source detail and question
+- [x] **T33** — Angular: edit/delete affordances on source detail and question
       cards with confirmation
   - story: MGM-3, MGM-4, MGM-5, MGM-6
   - depends-on: T31, T32, T30
