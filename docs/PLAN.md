@@ -290,7 +290,7 @@
   - wire-acceptance: Jest spec
     `web/src/app/features/reviews/cards/cloze-card.spec.ts` covers REV-4 AC1, AC2.
 
-- [ ] **T27** — Open-recall card UI component (hide answer, reveal unlocks
+- [x] **T27** — Open-recall card UI component (hide answer, reveal unlocks
       grading)
   - story: REV-5
   - depends-on: T24
