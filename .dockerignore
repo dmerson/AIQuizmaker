@@ -1,0 +1,15 @@
+# Keep the Docker build context small and deterministic.
+**/bin
+**/obj
+**/node_modules
+**/.angular
+web
+api/api.Tests
+.git
+.github
+.vs
+.vscode
+docs
+scripts
+**/*.user
+**/.DS_Store
