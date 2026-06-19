@@ -299,7 +299,7 @@
     `web/src/app/features/reviews/cards/open-recall-card.spec.ts` covers
     REV-5 AC1, AC2.
 
-- [ ] **T28** — Wire MC reviews end-to-end through the deployed local stack
+- [x] **T28** — Wire MC reviews end-to-end through the deployed local stack
       (first-demo milestone)
   - story: SRC-1, SRC-3, REV-1, REV-2, REV-3
   - depends-on: T25
