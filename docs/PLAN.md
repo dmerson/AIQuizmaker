@@ -275,7 +275,7 @@
     asserts due fetch on entry, one answer call per submit, advance to next
     card.
 
-- [ ] **T25** — MC card UI component (auto-check + four grade buttons)
+- [x] **T25** — MC card UI component (auto-check + four grade buttons)
   - story: REV-3
   - depends-on: T24
   - parallel-group: G-cards
