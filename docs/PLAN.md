@@ -361,7 +361,7 @@
 
 ## Phase 7 — Cross-cutting hardening
 
-- [ ] **T34** — Centralized error middleware mapping known exceptions to the
+- [x] **T34** — Centralized error middleware mapping known exceptions to the
       stable `{ code, message }` shape; CORS named policy
   - story: CC-1
   - depends-on: T18
