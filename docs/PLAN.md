@@ -312,7 +312,7 @@
 
 ## Phase 5 — Browse polish & coverage map
 
-- [ ] **T29** — Backend: per-concept question counts + `uncovered_concepts`
+- [x] **T29** — Backend: per-concept question counts + `uncovered_concepts`
       computed live on `GET /sources` and `GET /sources/{id}`
   - story: MGM-1, MGM-2
   - depends-on: T16, T11
