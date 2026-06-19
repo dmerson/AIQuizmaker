@@ -332,7 +332,7 @@
 
 ## Phase 6 — Edit & delete
 
-- [ ] **T31** — `PATCH /sources/{id}` + `DELETE /sources/{id}` (cascade verified)
+- [x] **T31** — `PATCH /sources/{id}` + `DELETE /sources/{id}` (cascade verified)
   - story: MGM-3, MGM-4
   - depends-on: T11
   - parallel-group: G-edit
