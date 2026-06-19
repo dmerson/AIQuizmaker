@@ -6,7 +6,6 @@ const config = {
   // Remove an entry when the corresponding feature component is built.
   testPathIgnorePatterns: [
     '/node_modules/',
-    '<rootDir>/src/app/features/reviews/cards/mc-card.spec.ts',
   ],
   testEnvironment: 'jsdom',
   transform: {
