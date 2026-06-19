@@ -7,6 +7,7 @@ using QuizMaker.Api.Auth;
 using QuizMaker.Api.Data;
 using QuizMaker.Api.Endpoints;
 using QuizMaker.Api.Endpoints.Generation;
+using QuizMaker.Api.Endpoints.Reviews;
 using QuizMaker.Api.Endpoints.Sources;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -88,6 +89,7 @@ app.MapGet("/whoami", (ClaimsPrincipal user) =>
 
 app.MapAuthEndpoints();
 app.MapSourcesEndpoints();
+app.MapReviewsEndpoints();
 
 app.Run();
 

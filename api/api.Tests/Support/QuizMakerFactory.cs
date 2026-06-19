@@ -388,13 +388,20 @@ public sealed class QuizMakerFactory : WebApplicationFactory<Program>
     /// given SM-2 state. Returns (userId, questionId). When
     /// <paramref name="userIdOverride"/> is supplied that user is used as owner
     /// instead of seeding a fresh one.
+    /// <paramref name="nextReviewAt"/> overrides the DB default of now(); use
+    /// a past time for overdue or a future time for not-yet-due questions.
+    /// <paramref name="createUserQuestionRow"/> controls whether the
+    /// user_questions row is inserted at all; pass false to simulate a
+    /// brand-new question that has never been reviewed.
     /// </summary>
     public (int userId, int questionId) SeedReviewableQuestion(
-        int repetitions    = 0,
-        double easeFactor  = 2.5,
-        int intervalDays   = 0,
-        int lapses         = 0,
-        int? userIdOverride = null)
+        int repetitions           = 0,
+        double easeFactor         = 2.5,
+        int intervalDays          = 0,
+        int lapses                = 0,
+        int? userIdOverride       = null,
+        DateTime? nextReviewAt    = null,
+        bool createUserQuestionRow = true)
     {
         using var scope = Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -448,14 +455,30 @@ public sealed class QuizMakerFactory : WebApplicationFactory<Program>
         db.Questions.Add(question);
         db.SaveChanges();
 
-        // Insert the user_questions row with explicit SM-2 state.
-        // Use raw SQL so we can set columns that have DB defaults.
-        db.Database.ExecuteSqlRaw(
-            @"INSERT INTO user_questions
-                  (user_id, question_id, ease_factor, interval_days, repetitions, lapses, next_review_at)
-              VALUES
-                  ({0}, {1}, {2}, {3}, {4}, {5}, now())",
-            userId, question.Id, (float)easeFactor, intervalDays, repetitions, lapses);
+        if (createUserQuestionRow)
+        {
+            // Insert the user_questions row with explicit SM-2 state.
+            // Use raw SQL so we can set columns that have DB defaults.
+            if (nextReviewAt.HasValue)
+            {
+                db.Database.ExecuteSqlRaw(
+                    @"INSERT INTO user_questions
+                          (user_id, question_id, ease_factor, interval_days, repetitions, lapses, next_review_at)
+                      VALUES
+                          ({0}, {1}, {2}, {3}, {4}, {5}, {6})",
+                    userId, question.Id, (float)easeFactor, intervalDays, repetitions, lapses,
+                    nextReviewAt.Value);
+            }
+            else
+            {
+                db.Database.ExecuteSqlRaw(
+                    @"INSERT INTO user_questions
+                          (user_id, question_id, ease_factor, interval_days, repetitions, lapses, next_review_at)
+                      VALUES
+                          ({0}, {1}, {2}, {3}, {4}, {5}, now())",
+                    userId, question.Id, (float)easeFactor, intervalDays, repetitions, lapses);
+            }
+        }
 
         return (userId, question.Id);
     }
