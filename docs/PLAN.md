@@ -283,7 +283,7 @@
     `web/src/app/features/reviews/cards/mc-card.spec.ts` covers REV-3
     AC1, AC2 (auto-check unlocks buttons), AC3 (one POST per grade).
 
-- [ ] **T26** — Cloze card UI component (hide blanks, reveal unlocks grading)
+- [x] **T26** — Cloze card UI component (hide blanks, reveal unlocks grading)
   - story: REV-4
   - depends-on: T24
   - parallel-group: G-cards
