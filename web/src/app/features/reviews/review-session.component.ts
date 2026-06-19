@@ -1,19 +1,42 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { ReviewCardComponent } from './review-card.component';
+import { McCardComponent } from './cards/mc-card.component';
+import { ClozeCardComponent } from './cards/cloze-card.component';
+import { OpenRecallCardComponent } from './cards/open-recall-card.component';
 import { DueQuestion } from './review.types';
 
 @Component({
   selector: 'app-review-session',
   standalone: true,
-  imports: [ReviewCardComponent],
+  imports: [
+    ReviewCardComponent,
+    McCardComponent,
+    ClozeCardComponent,
+    OpenRecallCardComponent,
+  ],
+  // Render the card that matches the question's kind so the learner can actually
+  // answer it (pick a choice / reveal blanks / reveal the answer) and see the
+  // correct answer. $any() bridges DueQuestion.body (unknown) to each card's
+  // typed body — the runtime payload already matches the kind. The generic
+  // ReviewCardComponent is a safety fallback for any unexpected kind.
   template: `
     <section class="review-session">
-      @if (currentQuestion()) {
-        <app-review-card
-          [question]="currentQuestion()!"
-          (answered)="advance()"
-        />
+      @if (currentQuestion(); as q) {
+        @switch (q.kind) {
+          @case ('multiple_choice') {
+            <app-mc-card [question]="$any(q)" (answered)="advance()" />
+          }
+          @case ('cloze') {
+            <app-cloze-card [question]="$any(q)" (answered)="advance()" />
+          }
+          @case ('open_recall') {
+            <app-open-recall-card [question]="$any(q)" (answered)="advance()" />
+          }
+          @default {
+            <app-review-card [question]="q" (answered)="advance()" />
+          }
+        }
       } @else {
         <p class="completion-message">All caught up — review complete!</p>
       }

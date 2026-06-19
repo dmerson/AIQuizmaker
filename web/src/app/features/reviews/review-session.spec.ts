@@ -5,8 +5,9 @@
 // run offline and verify the production HTTP shape.
 //
 // Architecture note: the session does NOT POST answers; the card component owns that.
-// This spec drives the card's grade buttons to trigger the POST and then verifies
-// the session advances on the answered event.
+// The session renders the card matching each question's kind. These fixtures are
+// open_recall, so the card must be REVEALED before its grade buttons unlock — the
+// spec reveals, then grades, then verifies the session advances on the answered event.
 
 import { describe, it, expect, beforeEach, afterEach } from "@jest/globals";
 import { TestBed } from "@angular/core/testing";
@@ -42,6 +43,28 @@ function setup() {
   const http = TestBed.inject(HttpTestingController);
   const component = fixture.componentInstance;
   return { fixture, http, component };
+}
+
+function clickButton(
+  fixture: ReturnType<typeof TestBed.createComponent>,
+  label: string,
+): void {
+  const buttons = fixture.nativeElement.querySelectorAll(
+    'button',
+  ) as NodeListOf<HTMLButtonElement>;
+  Array.from(buttons)
+    .find((b) => b.textContent?.trim() === label)
+    ?.click();
+  fixture.detectChanges(false);
+}
+
+// open_recall cards must be revealed before their grade buttons unlock.
+function revealAndGrade(
+  fixture: ReturnType<typeof TestBed.createComponent>,
+  grade: string,
+): void {
+  clickButton(fixture, 'Reveal');
+  clickButton(fixture, grade);
 }
 
 describe("Feature: review session loop", () => {
@@ -89,13 +112,8 @@ describe("Feature: review session loop", () => {
       fixture.detectChanges(false);
       fixture.detectChanges(false);
 
-      // Click the "Good" grade button on the current (first) card
-      const buttons: NodeListOf<HTMLButtonElement> = fixture.nativeElement.querySelectorAll("button");
-      const goodButton = Array.from(buttons).find(
-        (b) => b.textContent?.trim() === "Good",
-      );
-      goodButton?.click();
-      fixture.detectChanges(false);
+      // Reveal the current (first) card, then click "Good"
+      revealAndGrade(fixture, "Good");
     });
 
     afterEach(() => {
@@ -144,22 +162,15 @@ describe("Feature: review session loop", () => {
       fixture.detectChanges(false);
       fixture.detectChanges(false);
 
-      // Grade card 1
-      const getGoodButton = (): HTMLButtonElement | undefined =>
-        Array.from(
-          fixture.nativeElement.querySelectorAll("button") as NodeListOf<HTMLButtonElement>,
-        ).find((b) => b.textContent?.trim() === "Good");
-
-      getGoodButton()?.click();
-      fixture.detectChanges(false);
+      // Reveal + grade card 1
+      revealAndGrade(fixture, "Good");
       const req1 = http.expectOne("/api/reviews/answer");
       req1.flush({});
       fixture.detectChanges(false);
       fixture.detectChanges(false);
 
-      // Grade card 2
-      getGoodButton()?.click();
-      fixture.detectChanges(false);
+      // Reveal + grade card 2
+      revealAndGrade(fixture, "Good");
       const req2 = http.expectOne("/api/reviews/answer");
       req2.flush({});
       fixture.detectChanges(false);
