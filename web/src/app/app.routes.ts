@@ -3,6 +3,7 @@ import { Component } from '@angular/core';
 import { SignInComponent } from './features/auth/sign-in.component';
 import { ListSourcesComponent } from './features/sources/list-sources.component';
 import { CreateSourceComponent } from './features/sources/create-source.component';
+import { ReviewSessionComponent } from './features/reviews/review-session.component';
 
 // Placeholder home component — replace with real feature component in a later task.
 @Component({
@@ -16,4 +17,5 @@ export const routes: Routes = [
   { path: 'sign-in', component: SignInComponent },
   { path: 'sources', component: ListSourcesComponent },
   { path: 'sources/new', component: CreateSourceComponent },
+  { path: 'reviews', component: ReviewSessionComponent },
 ];
