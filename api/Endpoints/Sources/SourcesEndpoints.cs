@@ -38,13 +38,50 @@ public static class SourcesEndpoints
 
         var userId = int.Parse(sub);
 
+        // Load owned source ids + metadata in one query.
         var sources = await db.Sources
             .Where(s => s.UserId == userId)
             .OrderByDescending(s => s.CreatedAt)
-            .Select(s => new SourceDto(s.Id, s.UserId, s.Title, s.Body, s.CreatedAt))
+            .Select(s => new { s.Id, s.Title, s.CreatedAt })
             .ToListAsync();
 
-        return Results.Ok(sources);
+        if (sources.Count == 0)
+            return Results.Ok(Array.Empty<SourceListItemDto>());
+
+        var sourceIds = sources.Select(s => s.Id).ToList();
+
+        // One grouped query for question counts per source.
+        var questionCountsBySource = await db.Questions
+            .Where(q => sourceIds.Contains(q.SourceId))
+            .GroupBy(q => q.SourceId)
+            .Select(g => new { SourceId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.SourceId, x => x.Count);
+
+        // One grouped query for concept counts per source.
+        var conceptCountsBySource = await db.Concepts
+            .Where(c => sourceIds.Contains(c.SourceId))
+            .GroupBy(c => c.SourceId)
+            .Select(g => new { SourceId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.SourceId, x => x.Count);
+
+        // Concepts that have at least one question — to count covered concepts.
+        var coveredConceptCountsBySource = await db.Concepts
+            .Where(c => sourceIds.Contains(c.SourceId) && c.Questions.Any())
+            .GroupBy(c => c.SourceId)
+            .Select(g => new { SourceId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.SourceId, x => x.Count);
+
+        var items = sources.Select(s =>
+        {
+            var questionCount   = questionCountsBySource.GetValueOrDefault(s.Id, 0);
+            var conceptCount    = conceptCountsBySource.GetValueOrDefault(s.Id, 0);
+            var coveredCount    = coveredConceptCountsBySource.GetValueOrDefault(s.Id, 0);
+            var uncoveredCount  = conceptCount - coveredCount;
+            return new SourceListItemDto(s.Id, s.Title, s.CreatedAt,
+                questionCount, conceptCount, uncoveredCount);
+        }).ToList();
+
+        return Results.Ok(items);
     }
 
     private static async Task<IResult> HandleGetSource(
@@ -64,7 +101,50 @@ public static class SourcesEndpoints
         if (source is null)
             return Results.NotFound();
 
-        return Results.Ok(new SourceDto(source.Id, source.UserId, source.Title, source.Body, source.CreatedAt));
+        // Load concepts ordered by ordinal and questions for this source.
+        var concepts = await db.Concepts
+            .Where(c => c.SourceId == id)
+            .OrderBy(c => c.Ordinal)
+            .ToListAsync();
+
+        var questions = await db.Questions
+            .Where(q => q.SourceId == id)
+            .ToListAsync();
+
+        // Per-concept question count (keyed by concept id).
+        var questionCountByConcept = questions
+            .GroupBy(q => q.ConceptId)
+            .ToDictionary(g => g.Key, g => g.Count());
+
+        var conceptDtos = concepts
+            .Select(c => new ConceptCoverageDto(
+                c.Id, c.Label, c.Summary, c.Ordinal,
+                questionCountByConcept.GetValueOrDefault(c.Id, 0)))
+            .ToList();
+
+        var uncoveredConcepts = concepts
+            .Where(c => questionCountByConcept.GetValueOrDefault(c.Id, 0) == 0)
+            .Select(c => c.Label)
+            .ToList();
+
+        var questionDtos = questions
+            .Select(q => new QuestionDto(
+                q.Id,
+                q.ConceptId,
+                ToWireKind(q.Kind),
+                q.Prompt,
+                JsonDocument.Parse(q.Body).RootElement.Clone()))
+            .ToList();
+
+        return Results.Ok(new SourceDetailDto(
+            source.Id,
+            source.UserId,
+            source.Title,
+            source.Body,
+            source.CreatedAt,
+            conceptDtos,
+            questionDtos,
+            uncoveredConcepts));
     }
 
     private static async Task<IResult> HandleCreateSource(
